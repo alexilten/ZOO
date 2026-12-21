@@ -4,6 +4,7 @@ Static site, no build step. Same engine and look as the Jeddah Tower Experience 
 
 - **The building** (opening pages): text slides over one pinned, live 3D model of 256 Grant that moves to a new pose on each page.
 - **Explore the building**: the live Explorer. Level cut, section A-A and B-B, explode, floors above, Day / After Dark with a clock, colour by programme, density or ceiling, a key plan with draggable cut lines, and click-to-open rooms with their schedule data and views. Also on its own at `explorer/` (keys 1–4 switch views, D / N switch day and night).
+- **The crowd**: a live simulation of visitors. Crowd size, visit length, kind of day and visitor mix; timelapse from real time to 10 minutes a second; heatmaps (density now, peak, time spent, footfall); room loads, touchpoint counts, stair queues; clear the building; stand in the crowd at eye level. Also on its own at `crowd/`, with links such as `crowd/?day=dj&people=600&at=22&heat=dwell`.
 - **Day and After Dark**, **Drawings**, **The views**, **Take the wild home**: picture, motion and sheet pages.
 
 ## Files
@@ -11,6 +12,9 @@ Static site, no build step. Same engine and look as the Jeddah Tower Experience 
 - `assets/building.js`: the building as data, traced from the SD set (outline, walls, columns, openings, every room with its schedule data, programme by day and after dark, and its images). Edit here to move a wall or rename a room.
 - `assets/model.js`: the three.js model built from that data (clipping planes for the cuts, poché, labels, tweened poses).
 - `assets/explorer.js`, `assets/explorer.css`: the dashboard.
+- `assets/crowd-data.js`: the crowd as data. Visitor groups, touchpoints, day types, shows, stairs. Edit here to move a touchpoint or change the programme.
+- `assets/crowd.js`: the simulation engine (choice, routing, collision-free speed model, density). `assets/crowd-host.js` and `crowd-worker.js` run it in the background. `assets/flow.js`, `assets/flow.css`: its dashboard.
+- `tests/crowd.test.js`: engine checks, `node tests/crowd.test.js`.
 - `assets/content.js`: chapters and pages, and the poses for the pinned building pages.
 - `assets/site.js`, `assets/site.css`: deck navigation and layout.
 - `vendor/`: three.js r187 (bundled) and OrbitControls.

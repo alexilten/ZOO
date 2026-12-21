@@ -6,7 +6,7 @@
      photo      { type:'photo', title, src, cap, fit }       a picture, full bleed (fit:'contain' to letterbox)
      video      { type:'video', title, src, poster, cap }    loops while on screen
      statement  { type:'statement', title, kicker, body, cols:[[head, text]] }
-     app        { type:'app', title }                        the live Explorer
+     app        { type:'app', title, app }                   a live dashboard: the Explorer, or app:'crowd'
      grid       { type:'grid', title, kicker, body, items:[{src, poster?, t, room}] }   a contact sheet; click to enlarge
      placeholder{ type:'placeholder', title, brief }         page still to be made
 ------------------------------------------------------------------- */
@@ -81,6 +81,24 @@ window.SITE = {
           cols: [['Cut', 'Level cut slides a plane down through the building. The chips jump to the roof, Level 2, the ground plan and the basement plan.'],
                  ['Sections', 'A-A runs east–west through the oval stair and the Clearing. B-B runs north–south. Drag the red lines on the key plan, or flip which way you look.'],
                  ['Rooms', 'Click a room in the model, on the key plan or in the list. The card shows area, ceiling, occupancy, what it does by day and after dark, and the views.']] }
+      ]
+    },
+    {
+      id: 'crowd', title: 'The crowd', sub: 'Who comes, where they stop, how the day flows',
+      lede: 'A live simulation of people using 256 Grant. Choose how many come, who they are and what kind of day it is, then watch the hours pass in timelapse, with heatmaps on the floors.',
+      deliverable: 'Live simulation',
+      pages: [
+        { type: 'app', title: 'The live crowd', app: 'crowd' },
+        { type: 'statement', title: 'How the crowd thinks', kicker: 'Method',
+          body: 'Every person is simulated on their own, in the three layers professional crowd tools share: a plan, a route and a step.',
+          cols: [['Plan', 'Each party weighs up the open touchpoints: how strong the pull is, what they like, what they have seen, how full it is and how far away. They stop, stay, tire after half an hour, and leave when their visit is done.'],
+                 ['Route', 'People take the quickest way around walls and viewing areas. Between floors they choose the stair with the shortest walk plus wait. Step-free parties use the lift.'],
+                 ['Step', 'Walking speed comes from the gap ahead, after Tordeux, Chraibi and Seyfried. In tests, doorways pass about 1.9 to 2.4 people per metre per second, and speed falls with density close to Weidmann’s curve.']] },
+        { type: 'statement', title: 'What to trust, and what to test', kicker: 'Basis',
+          body: 'The movement is checked against published measurements. What visitors want is our assumption until there is real visitor data.',
+          cols: [['From the drawings', 'Walls, columns, stairs, doors and the load of each room come from the SD set. The full crowd is its 1,343 occupants. Lift 2 is left out because it lands in back of house in the basement.'],
+                 ['Assumed', 'Group mixes, visit lengths, time at each stop, touchpoint positions, stair capacity and the day’s programme. They all live in one file, assets/crowd-data.js.'],
+                 ['Reading the numbers', 'Elbow room means better than 24 sq ft each when walking, or 7 when standing: levels A to C on the US highway manual scales. Clear the building is a flow study, not a code egress analysis.']] }
       ]
     },
     {

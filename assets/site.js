@@ -5,6 +5,7 @@
 ------------------------------------------------------------------- */
 import { createModel } from './model.js';
 import { mountExplorer } from './explorer.js';
+import { mountCrowd } from './flow.js';
 
 const S = window.SITE;
 const track = document.getElementById('track');
@@ -136,7 +137,7 @@ S.chapters.forEach((c, ci) => {
               : `<img data-src="${esc(it.src)}" alt="${esc(it.t)}" decoding="async">`}
             <span class="g-c"><b>${esc(it.t)}</b>${it.room ? `<span>${esc(it.room)} · ${esc((window.BLDG.zones.find(z => z.id === it.room) || {}).name || '')}</span>` : ''}</span>
           </button>`).join('')}</div>`, 'grid', c.id, hash, dk);
-    else if (p.type === 'app') { const el = add(`<div class="app-host"></div>`, 'app', c.id, hash); apps.push(el); }
+    else if (p.type === 'app') { const el = add(`<div class="app-host"></div>`, 'app', c.id, hash); if (p.app) el.dataset.app = p.app; apps.push(el); }
     else add(`
         <svg class="border" preserveAspectRatio="none"><rect x="0" y="0" width="100%" height="100%"/></svg>
         <div class="where"><span class="caps rv" style="--i:0">${num} &nbsp;${esc(c.title)}</span></div>
@@ -153,6 +154,7 @@ add(`
   <div class="ends rv" style="--i:3">
     <a class="back" href="#" data-go="contents">↑ &nbsp;Contents</a>
     <a class="back" href="explorer/" target="_blank" rel="noopener">Open the Explorer full screen ↗</a>
+    <a class="back" href="crowd/" target="_blank" rel="noopener">Open the live crowd full screen ↗</a>
   </div>`, 'end', null, 'end');
 
 /* ---------------------------------------------------------------
@@ -168,7 +170,8 @@ panel.innerHTML = `
       <span class="n">${pad(i + 1)}</span><span>${esc(c.title)}<small>${esc(c.sub)}</small></span><span></span>
     </a>`).join('')}
   <hr>
-  <a href="explorer/" target="_blank" rel="noopener" style="--i:${S.chapters.length + 1}"><span class="n">↗</span><span>Explorer, full screen<small>The live model on its own</small></span><span></span></a>`;
+  <a href="explorer/" target="_blank" rel="noopener" style="--i:${S.chapters.length + 1}"><span class="n">↗</span><span>Explorer, full screen<small>The live model on its own</small></span><span></span></a>
+  <a href="crowd/" target="_blank" rel="noopener" style="--i:${S.chapters.length + 2}"><span class="n">↗</span><span>Live crowd, full screen<small>The simulation on its own</small></span><span></span></a>`;
 const setMenu = open => {
   menu.classList.toggle('open', open);
   menuBtn.setAttribute('aria-expanded', open);
@@ -225,7 +228,7 @@ function load(i) {
     const p = pages[k]; if (!p) continue;
     p.el.querySelectorAll('[data-src]').forEach(m => { m.src = m.dataset.src; m.removeAttribute('data-src'); });
     if (p.kind === 'app' && !p.app) {
-      p.app = mountExplorer(p.el.querySelector('.app-host'), {
+      p.app = (p.el.dataset.app === 'crowd' ? mountCrowd : mountExplorer)(p.el.querySelector('.app-host'), {
         embedded: true,
         onMode: m => { p.el.classList.toggle('night', m === 'night'); if (pages[index] === p) document.body.classList.toggle('is-dark', m === 'night'); }
       });
