@@ -115,6 +115,16 @@ S.chapters.forEach((c, ci) => {
           <p class="lead rv" style="--i:3">${esc(p.body)}</p>
         </div>
         <div class="st-cols">${(p.cols || []).map(([h, t], i) => `<div class="rv" style="--i:${i + 4}"><b>${esc(h)}</b><p>${esc(t)}</p></div>`).join('')}</div>`, 'statement', c.id, hash, dk);
+    else if (p.type === 'render') add(`
+        <img data-src="${esc(p.night || p.day)}" alt="${esc(p.title)}" decoding="async" class="r-img">
+        ${p.day && p.night ? `<img data-src="${esc(p.day)}" alt="" decoding="async" class="r-img r-day">` : ''}
+        <div class="r-cap rv" style="--i:2">
+          <span class="caps">${label}${p.room ? ` · ${esc(p.room)}` : ''}</span>
+          <b>${esc(p.title)}</b>
+          ${p.note ? `<span class="r-note">${esc(p.note)}</span>` : ''}
+        </div>
+        ${p.day && p.night ? `<div class="r-seg rv" style="--i:3"><button class="on" data-r="night">After Dark</button><button data-r="day">Day</button></div>` : ''}`,
+        'media photo render', c.id, hash);
     else if (p.type === 'grid') add(`
         <div class="g-head">
           <div><div class="caps rv" style="--i:0">${label} &nbsp;·&nbsp; ${esc(p.kicker || '')}</div><h3 class="rv" style="--i:1">${esc(p.title)}</h3></div>
@@ -329,6 +339,14 @@ viewport.addEventListener('touchend', e => {
   ty = null;
   if (moving || Math.abs(dy) < 40 || Math.abs(dy) < Math.abs(dx)) return;
   go(index + (dy > 0 ? 1 : -1));
+});
+
+/* render pages: day / after dark switch */
+document.addEventListener('click', e => {
+  const b = e.target.closest('.r-seg [data-r]'); if (!b) return;
+  const page = b.closest('.render');
+  page.classList.toggle('show-day', b.dataset.r === 'day');
+  page.querySelectorAll('.r-seg button').forEach(x => x.classList.toggle('on', x === b));
 });
 
 /* grid tiles open full screen */

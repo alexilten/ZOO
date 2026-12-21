@@ -267,7 +267,8 @@ export function mountExplorer(root, opts = {}) {
     if (!z) { el.hidden = true; return; }
     const night = model.mode === 'night';
     const media = [
-      ...(z.r3 ? [{ t: 'img', src: z.r3, cap: 'Round 3 view' }] : []),
+      ...(z.r4 || []).map((src, i) => ({ t: 'img', src, cap: i ? 'Round 4, day' : 'Round 4, after dark' })),
+      ...(z.r3 && !z.r4 ? [{ t: 'img', src: z.r3, cap: 'Round 3 view' }] : []),
       ...(z.refs || []).map(src => ({ t: 'img', src, cap: 'Reference' })),
       ...(z.motion || []).map(n => ({ t: 'vid', src: `media/motion/${n}.mp4`, poster: `media/motion/${n}.jpg`, cap: 'Motion' }))
     ];

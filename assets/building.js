@@ -211,6 +211,10 @@ window.BLDG = (() => {
       day: 'Servers, plant, stock', night: 'Servers, plant, stock' }
   ];
 
+  // Round 4 renders per room (after dark first, then day where it exists)
+  const R4 = {'G1': 'west-hall', 'G3': 'rotunda', 'G4': 'encounter', 'G6': 'encounter', 'G7': 'encounter', 'G9': 'encounter', 'G5': 'stair-2', 'G8': 'clearing', 'G11': 'grant-hall', 'G13': 'gallery-6', 'G14': 'corner-window', 'B1': 'shoreline', 'B2': 'open-ocean'}, R4DAY = ['corner-window', 'rotunda', 'open-ocean', 'grant-hall'];
+  zones.forEach(z => { const f = R4[z.id]; if (f) z.r4 = [`media/r4/r4-${f}-night.jpg`, ...(R4DAY.includes(f) ? [`media/r4/r4-${f}-day.jpg`] : [])]; });
+
   const totals = { groundNet: 20376, basementNet: 40148, groundGross: 21259, basementGross: 41386, occupants: 1343 };
 
   return { levels, ground, facade, basement, grid, walls, columns, voids, shafts, entries, cats, zones, totals };

@@ -10,6 +10,21 @@
      grid       { type:'grid', title, kicker, body, items:[{src, poster?, t, room}] }   a contact sheet; click to enlarge
      placeholder{ type:'placeholder', title, brief }         page still to be made
 ------------------------------------------------------------------- */
+/* Round 4 renders (December 2026). night / day: the two versions of a view. */
+const R4 = [
+  ['Sutter and Grant at dusk', 'Street', 'sutter-grant', 0, 'Wet street, uplit facade, animals in the windows, guests arriving at the canopy.'],
+  ['The Corner Window', 'G14', 'corner-window', 1, 'An okapi drinks at a brass-rimmed pool behind the curved glass.'],
+  ['The Rotunda', 'G3', 'rotunda', 1, 'Under the lit vault: a string quartet and a flying owl after dark, a rhino on the wall by day.'],
+  ['Encounter rooms', 'G4 · G6 · G7 · G9', 'encounter', 0, 'A whale wall framed in plaster, with lit fennec and pangolin cases.'],
+  ['Stair 2', 'G5', 'stair-2', 0, 'A double-height night forest and a giant owl above the stair down.'],
+  ['The Clearing', 'G8', 'clearing', 0, 'The whale wall rises about 34 feet through the new opening.'],
+  ['The Shoreline', 'B1', 'shoreline', 0, 'A DJ by the oval stair, with spider crab and sea dragon walls.'],
+  ['Open Ocean', 'B2', 'open-ocean', 1, 'Two whale walls over a polished stone floor.'],
+  ['West Hall, the theater restaurant', 'G1', 'west-hall', 0, 'Dinner inside a curved musk ox tundra wall.'],
+  ['Gallery 6 at night', 'G13', 'gallery-6', 0, 'Big cats in tall lit frames down the long gallery.'],
+  ['Grant Hall, the flagship store', 'G11', 'grant-hall', 1, 'Oak fixtures, low tables of plush animals, apparel on the walls.']
+].map(([title, room, f, day, note]) => ({ title, room, note, night: `media/r4/r4-${f}-night.jpg`, day: day ? `media/r4/r4-${f}-day.jpg` : null }));
+
 window.SITE = {
   project: 'NUZOO',
   stage: '256 Grant Avenue · Schematic design',
@@ -79,16 +94,13 @@ window.SITE = {
       ].map(([title, f]) => ({ type: 'image', title, src: `media/sd/${f}.jpg` }))
     },
     {
-      id: 'views', title: 'The views', sub: 'Round 3 renders and references',
-      lede: 'Where each view stands on the plans, the exploded building and encounter walls, the rooms from the street down to the ocean, and Travis’s Day and After Dark references on one sheet.',
-      deliverable: 'Round 3 renders',
+      id: 'views', title: 'The views', sub: 'Round 4 renders, December 2026',
+      lede: 'Where the views stand, the exploded building and encounter walls, then eleven rooms from the street down to the ocean, after dark and by day, with Travis’s references on one sheet.',
+      deliverable: 'Round 4 renders',
       pages: [
         ['Ground floor · where the views are', 'r3-02'], ['Basement · where the views are', 'r3-03'], ['Ground floor · zones', 'r3-04'],
-        ['Exploded · the building', 'r3-05'], ['Exploded · the encounter wall', 'r3-06'], ['Exploded · the Open Ocean wall', 'r3-07'], ['The cast', 'r3-08'],
-        ['Sutter and Grant', 'r3-09'], ['Sutter and Grant at dusk', 'r3-10'], ['The Corner Window', 'r3-11'], ['The Rotunda', 'r3-12'],
-        ['Encounter rooms', 'r3-13'], ['The Corner Window, inside', 'r3-14'], ['Stair 2', 'r3-15'], ['The Shoreline', 'r3-16'],
-        ['The Clearing', 'r3-17'], ['Open Ocean', 'r3-18']
-      ].map(([title, f]) => ({ type: 'image', title, src: `media/r3/${f}.jpg` })).concat([
+        ['Exploded · the building', 'r3-05'], ['Exploded · the encounter wall', 'r3-06'], ['Exploded · the Open Ocean wall', 'r3-07'], ['The cast', 'r3-08']
+      ].map(([title, f]) => ({ type: 'image', title, src: `media/r3/${f}.jpg` })).concat(R4.map(v => ({ type: 'render', ...v })), [
         { type: 'grid', title: 'Day and After Dark', kicker: 'References from Travis, December 2026',
           body: 'NUZOO Day runs 9 to 6, After Dark 6 to 12. The theater in West Hall is the restaurant’s immersive room at night and entertains the café by day.',
           items: [

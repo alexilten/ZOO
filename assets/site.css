@@ -378,3 +378,16 @@ body.is-dark { background: #0b0a09; }
 .tcol { z-index: 1; }
 .tcol .note { line-height: 1.5; font-size: .78cqw; }
 .tcol .facts dd { letter-spacing: .16em; font-size: .68cqw; }
+
+/* Round 4 render pages */
+.render .frame { background: #0b0a09; }
+.media.render .frame > img.r-day { opacity: 0 !important; transition: opacity .9s var(--ease-out); }
+.media.render.show-day .frame > img.r-day { opacity: 1 !important; }
+.render .r-cap { position: absolute; left: 2.4cqw; bottom: 2.4cqw; max-width: 44cqw; padding: 1.1cqw 1.4cqw; border-radius: .8cqw;
+  background: rgba(255,255,255,.94); color: #1d1d1f; display: flex; flex-direction: column; gap: .35cqw; }
+.render .r-cap .caps { color: #8e989d; }
+.render .r-cap b { font-weight: 400; font-size: 1.6cqw; letter-spacing: -.02em; }
+.render .r-note { font-size: .95cqw; line-height: 1.5; color: #4a5257; font-weight: 350; }
+.render .r-seg { position: absolute; right: 2.4cqw; bottom: 2.4cqw; display: flex; padding: .3cqw; gap: .2cqw; border-radius: 99px; background: rgba(255,255,255,.94); }
+.render .r-seg button { padding: .5cqw 1.1cqw; border-radius: 99px; font-size: .85cqw; color: #4a5257; }
+.render .r-seg button.on { background: #1d1d1f; color: #fff; }
