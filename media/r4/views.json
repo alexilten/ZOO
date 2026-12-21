@@ -1,0 +1,92 @@
+[
+ {
+  "file": "r4-sutter-grant-night.jpg",
+  "room": "EXT",
+  "title": "Sutter and Grant at dusk",
+  "mode": "night"
+ },
+ {
+  "file": "r4-corner-window-night.jpg",
+  "room": "G14",
+  "title": "The Corner Window",
+  "mode": "night"
+ },
+ {
+  "file": "r4-corner-window-day.jpg",
+  "room": "G14",
+  "title": "The Corner Window",
+  "mode": "day"
+ },
+ {
+  "file": "r4-rotunda-night.jpg",
+  "room": "G3",
+  "title": "The Rotunda",
+  "mode": "night"
+ },
+ {
+  "file": "r4-rotunda-day.jpg",
+  "room": "G3",
+  "title": "The Rotunda",
+  "mode": "day"
+ },
+ {
+  "file": "r4-encounter-night.jpg",
+  "room": "G6",
+  "title": "Encounter rooms",
+  "mode": "night"
+ },
+ {
+  "file": "r4-stair-2-night.jpg",
+  "room": "G5",
+  "title": "Stair 2",
+  "mode": "night"
+ },
+ {
+  "file": "r4-shoreline-night.jpg",
+  "room": "B1",
+  "title": "The Shoreline",
+  "mode": "night"
+ },
+ {
+  "file": "r4-clearing-night.jpg",
+  "room": "G8",
+  "title": "The Clearing",
+  "mode": "night"
+ },
+ {
+  "file": "r4-open-ocean-night.jpg",
+  "room": "B2",
+  "title": "Open Ocean",
+  "mode": "night"
+ },
+ {
+  "file": "r4-open-ocean-day.jpg",
+  "room": "B2",
+  "title": "Open Ocean",
+  "mode": "day"
+ },
+ {
+  "file": "r4-west-hall-night.jpg",
+  "room": "G1",
+  "title": "West Hall, the theater-restaurant",
+  "mode": "night"
+ },
+ {
+  "file": "r4-grant-hall-night.jpg",
+  "room": "G11",
+  "title": "Grant Hall, the flagship store",
+  "mode": "night"
+ },
+ {
+  "file": "r4-grant-hall-day.jpg",
+  "room": "G11",
+  "title": "Grant Hall, the flagship store",
+  "mode": "day"
+ },
+ {
+  "file": "r4-gallery-6-night.jpg",
+  "room": "G13",
+  "title": "Gallery 6 at night",
+  "mode": "night"
+ }
+]
