@@ -7,8 +7,8 @@
      video      { type:'video', title, src, poster, cap }    loops while on screen
      statement  { type:'statement', title, kicker, body, cols:[[head, text]] }
      app        { type:'app', title }                        the live Explorer
+     grid       { type:'grid', title, kicker, body, items:[{src, poster?, t, room}] }   a contact sheet; click to enlarge
      placeholder{ type:'placeholder', title, brief }         page still to be made
-   A chapter with dark:true sits on black (After Dark).
 ------------------------------------------------------------------- */
 window.SITE = {
   project: 'NUZOO',
@@ -49,37 +49,12 @@ window.SITE = {
         facts: [['9–6', 'NUZOO Day'], ['6–12', 'After Dark'], ['1', 'Theater, two uses']],
         pose: { azim: 32, elev: 50, zoom: 1.05, cutZ: 7, upper: 0, explode: 0, xOn: 0, yOn: 0, tx: 0, ty: 0, tz: 4 }, labels: true, mode: 'night' },
       { kicker: 'What follows', title: 'What we unpack.',
-        body: 'The intent from Travis, the live model to cut and click through, the drawings, the Round 3 views and the retail idea.',
+        body: 'The live model to cut, click and walk through, the drawings, the Round 3 views with Travis’s references, and the retail idea.',
         pose: { azim: 40, elev: 26, zoom: .95, cutZ: 90, upper: .95, explode: 0, xOn: 0, yOn: 0, tx: 8, ty: 18, tz: 0 }, mode: 'day' }
     ]
   },
 
   chapters: [
-    {
-      id: 'after-dark', title: 'Day and After Dark', sub: 'Travis’s references, December 2026', dark: true,
-      lede: 'One building, two programmes. By day a family museum of encounters; after six, a supper club and stage where the animals are the room. The theater is the restaurant’s immersive environment, and it entertains the café by day.',
-      deliverable: 'Programme intent and mood',
-      pages: [
-        { type: 'statement', title: 'Two programmes, one building', kicker: 'The idea',
-          body: 'The NUZOO theater is the immersive environment for the restaurant. Double savings: the same room entertains the café by day.',
-          cols: [['NUZOO Day · 9 to 6', 'Encounters, galleries, the ocean below. The shop and café on Grant.'],
-                 ['NUZOO After Dark · 6 to 12', 'Dinner inside the theater. Concerts under the Rotunda arch. DJ nights at Open Ocean.'],
-                 ['Still open', 'Hours: 9–5 / 5–12, or 9–6 / 6–12. Where the kitchen goes. How the switch-over runs.']] },
-        { type: 'photo', title: 'NUZOO After Dark on Grant', src: 'media/refs/after-dark-grant.jpg', cap: 'The corner at night: the windows are the sign.' },
-        { type: 'photo', title: 'The theater as dining room', src: 'media/refs/mezz-01.jpg', cap: 'Dinner inside the encounter. West Hall.' },
-        { type: 'video', title: 'Dining, arctic', src: 'media/motion/Amphimez01.mp4', poster: 'media/motion/Amphimez01.jpg', cap: 'The view moves; the room stays.' },
-        { type: 'photo', title: 'The theater as dining room, ocean', src: 'media/refs/mezz-02.jpg', cap: 'Same room, a different world.' },
-        { type: 'video', title: 'Dining, flocks', src: 'media/motion/Flocks_01.mp4', poster: 'media/motion/Flocks_01.jpg', cap: 'Savanna at dusk through the arches.' },
-        { type: 'photo', title: 'Candlelit quartet with a gliding owl', src: 'media/refs/quartet-owl.jpg', cap: 'The Rotunda arch as a stage.' },
-        { type: 'video', title: 'Harp and owl', src: 'media/motion/HarpOwl01.mp4', poster: 'media/motion/HarpOwl01.jpg', cap: 'Music and the animal share the light.' },
-        { type: 'photo', title: 'Diagonal spotlight on cheetah and gazelle', src: 'media/refs/cheetah-spotlight.jpg', cap: 'Behaviour is truth: the hunt, under one spotlight.' },
-        { type: 'video', title: 'The finale', src: 'media/motion/Fin_01.mp4', poster: 'media/motion/Fin_01.jpg', cap: 'The arch, the crowd, the kill.' },
-        { type: 'photo', title: 'Nocturnal hunt in the Grant gallery', src: 'media/refs/hunt-gallery.jpg', cap: 'The long gallery after dark.', fit: 'contain' },
-        { type: 'video', title: 'Hunt in the galleries', src: 'media/motion/Kill_01.mp4', poster: 'media/motion/Kill_01.jpg', cap: 'Big cats in the frames.' },
-        { type: 'photo', title: 'Moonlit okapi and modular synth', src: 'media/refs/okapi-synth.jpg', cap: 'An encounter room as a listening room.', fit: 'contain' },
-        { type: 'photo', title: 'Nocturnal DJ beneath the aquatic portals', src: 'media/refs/dj-aquatic.jpg', cap: 'Open Ocean after dark, at the foot of the stair.' }
-      ]
-    },
     {
       id: 'explore', title: 'Explore the building', sub: 'Live model: cut, click, compare',
       lede: 'The building as a live model. Cut it by level or by section, explode the floors, click any room for its numbers and its intent, and flip between Day and After Dark.',
@@ -105,7 +80,7 @@ window.SITE = {
     },
     {
       id: 'views', title: 'The views', sub: 'Round 3: where the views are, and what they see',
-      lede: 'Where each view stands on the plans, the exploded building and encounter walls, then the rooms themselves from the street to the ocean.',
+      lede: 'Where each view stands on the plans, the exploded building and encounter walls, the rooms from the street to the ocean, and Travis’s Day and After Dark references on one sheet.',
       deliverable: 'Round 3 renders',
       pages: [
         ['Ground floor · where the views are', 'r3-02'], ['Basement · where the views are', 'r3-03'], ['Ground floor · zones', 'r3-04'],
@@ -113,7 +88,25 @@ window.SITE = {
         ['Sutter and Grant', 'r3-09'], ['Sutter and Grant at dusk', 'r3-10'], ['The Corner Window', 'r3-11'], ['The Rotunda', 'r3-12'],
         ['Encounter rooms', 'r3-13'], ['The Corner Window, inside', 'r3-14'], ['Stair 2', 'r3-15'], ['The Shoreline', 'r3-16'],
         ['The Clearing', 'r3-17'], ['Open Ocean', 'r3-18']
-      ].map(([title, f]) => ({ type: 'image', title, src: `media/r3/${f}.jpg` }))
+      ].map(([title, f]) => ({ type: 'image', title, src: `media/r3/${f}.jpg` })).concat([
+        { type: 'grid', title: 'Day and After Dark · references', kicker: 'Intent from Travis, December 2026',
+          body: 'NUZOO Day 9–6, After Dark 6–12. The theater in West Hall is the restaurant’s immersive room, and entertains the café by day.',
+          items: [
+            { src: 'media/refs/after-dark-grant.jpg', t: 'After Dark on Grant', room: 'G14' },
+            { src: 'media/refs/mezz-01.jpg', t: 'Theater dining, arctic', room: 'G1' },
+            { src: 'media/motion/Amphimez01.mp4', poster: 'media/motion/Amphimez01.jpg', t: 'Theater dining, motion', room: 'G1' },
+            { src: 'media/refs/mezz-02.jpg', t: 'Theater dining, ocean', room: 'G1' },
+            { src: 'media/motion/Flocks_01.mp4', poster: 'media/motion/Flocks_01.jpg', t: 'Dining, flocks', room: 'G1' },
+            { src: 'media/refs/quartet-owl.jpg', t: 'Quartet and owl', room: 'G3' },
+            { src: 'media/motion/HarpOwl01.mp4', poster: 'media/motion/HarpOwl01.jpg', t: 'Harp and owl', room: 'G3' },
+            { src: 'media/refs/cheetah-spotlight.jpg', t: 'Cheetah, spotlit', room: 'G3' },
+            { src: 'media/motion/Fin_01.mp4', poster: 'media/motion/Fin_01.jpg', t: 'The finale', room: 'G3' },
+            { src: 'media/refs/hunt-gallery.jpg', t: 'Hunt in the gallery', room: 'G13' },
+            { src: 'media/motion/Kill_01.mp4', poster: 'media/motion/Kill_01.jpg', t: 'Big cats in the frames', room: 'G13' },
+            { src: 'media/refs/okapi-synth.jpg', t: 'Okapi and synth', room: 'G7' },
+            { src: 'media/refs/dj-aquatic.jpg', t: 'DJ, aquatic portals', room: 'B2' }
+          ] }
+      ])
     },
     {
       id: 'retail', title: 'Take the wild home', sub: 'The flagship store, apparel and stuffies',

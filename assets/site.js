@@ -115,6 +115,17 @@ S.chapters.forEach((c, ci) => {
           <p class="lead rv" style="--i:3">${esc(p.body)}</p>
         </div>
         <div class="st-cols">${(p.cols || []).map(([h, t], i) => `<div class="rv" style="--i:${i + 4}"><b>${esc(h)}</b><p>${esc(t)}</p></div>`).join('')}</div>`, 'statement', c.id, hash, dk);
+    else if (p.type === 'grid') add(`
+        <div class="g-head">
+          <div><div class="caps rv" style="--i:0">${label} &nbsp;·&nbsp; ${esc(p.kicker || '')}</div><h3 class="rv" style="--i:1">${esc(p.title)}</h3></div>
+          <p class="rv" style="--i:2">${esc(p.body || '')}</p>
+        </div>
+        <div class="g-grid">${p.items.map((it, k) => `
+          <button class="g-tile rv" style="--i:${2 + k * .25}" data-lb="${esc(it.src)}">
+            ${/\.mp4$/.test(it.src) ? `<video data-src="${esc(it.src)}" poster="${esc(it.poster)}" muted loop playsinline preload="none"></video><span class="g-m">Motion</span>`
+              : `<img data-src="${esc(it.src)}" alt="${esc(it.t)}" decoding="async">`}
+            <span class="g-c"><b>${esc(it.t)}</b>${it.room ? `<span>${esc(it.room)} · ${esc((window.BLDG.zones.find(z => z.id === it.room) || {}).name || '')}</span>` : ''}</span>
+          </button>`).join('')}</div>`, 'grid', c.id, hash, dk);
     else if (p.type === 'app') { const el = add(`<div class="app-host"></div>`, 'app', c.id, hash); apps.push(el); }
     else add(`
         <svg class="border" preserveAspectRatio="none"><rect x="0" y="0" width="100%" height="100%"/></svg>
@@ -295,6 +306,7 @@ stage.addEventListener('wheel', e => { e.preventDefault(); onWheel(e); }, { pass
 document.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('input, textarea, select')) return;
   if (document.body.classList.contains('xp-pov')) return;   // walking inside a room
+  if (!document.getElementById('lightbox').hidden) return;
   const k = e.key;
   if (k === 'Escape') return setMenu(false);
   if (moving && k !== 'Home' && k !== 'End') return;
@@ -318,6 +330,21 @@ viewport.addEventListener('touchend', e => {
   if (moving || Math.abs(dy) < 40 || Math.abs(dy) < Math.abs(dx)) return;
   go(index + (dy > 0 ? 1 : -1));
 });
+
+/* grid tiles open full screen */
+const lb = document.createElement('div');
+lb.id = 'lightbox'; lb.hidden = true;
+document.body.appendChild(lb);
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-lb]');
+  if (t) {
+    const src = t.dataset.lb;
+    lb.innerHTML = /\.mp4$/.test(src) ? `<video src="${esc(src)}" autoplay loop muted playsinline></video>` : `<img src="${esc(src)}" alt="">`;
+    lb.hidden = false; return;
+  }
+  if (e.target.closest('#lightbox')) { lb.hidden = true; lb.innerHTML = ''; }
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && !lb.hidden) { lb.hidden = true; lb.innerHTML = ''; } });
 
 /* app page: small up/down arrows, since the wheel belongs to the model there */
 apps.forEach(el => {
