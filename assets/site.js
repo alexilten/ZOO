@@ -294,6 +294,7 @@ stage.addEventListener('wheel', e => { e.preventDefault(); onWheel(e); }, { pass
 
 document.addEventListener('keydown', e => {
   if (e.target.closest && e.target.closest('input, textarea, select')) return;
+  if (document.body.classList.contains('xp-pov')) return;   // walking inside a room
   const k = e.key;
   if (k === 'Escape') return setMenu(false);
   if (moving && k !== 'Home' && k !== 'End') return;

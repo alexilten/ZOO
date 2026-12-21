@@ -16,12 +16,12 @@ const THEMES = {
   day: {
     bg: '#ffffff', wall: '#f1f3f4', wallUp: '#ffffff', slab: '#ffffff', ctx: '#f5f7f8', poche: '#1d1d1f',
     edge: '#1d1d1f', edgeA: .55, faint: '#b9c2c6', glass: '#3ea3c6', glassA: .14, zoneA: .42, zoneHi: .78,
-    hemi: ['#ffffff', '#dfe5e8', 2.4], sun: 1.5, upper: '#ffffff', upperEdge: '#9aa4a9', label: 'light'
+    hemi: ['#ffffff', '#dfe5e8', 2.4], sun: 1.5, orb: '#ef5a2f', upper: '#ffffff', upperEdge: '#9aa4a9', label: 'light'
   },
   night: {
     bg: '#0e0d0c', wall: '#2b2723', wallUp: '#1a1816', slab: '#1d1b19', ctx: '#151413', poche: '#e9b787',
     edge: '#e8d9c4', edgeA: .42, faint: '#5b534b', glass: '#7fd0ff', glassA: .16, zoneA: .55, zoneHi: .9,
-    hemi: ['#ffe2c2', '#2a2520', 1.4], sun: .7, upper: '#24211e', upperEdge: '#6d645a', label: 'dark'
+    hemi: ['#ffe2c2', '#2a2520', 1.4], sun: .7, orb: '#ffb27a', upper: '#24211e', upperEdge: '#6d645a', label: 'dark'
   }
 };
 
@@ -35,7 +35,7 @@ export function createModel(host, opts = {}) {
   let mode = opts.mode || 'day', colorBy = 'program', T = THEMES[mode];
   let offsetX = opts.offsetX || 0, labelsOn = !!opts.labels, levelOnly = 'all';
   let hovered = null, selected = null, dirty = true, tw = null;
-  const listeners = { pick: [], hover: [], change: [] };
+  const listeners = { pick: [], hover: [], change: [], pov: [], povmove: [] };
   const emit = (k, v) => listeners[k].forEach(f => f(v));
 
   /* renderer, camera, controls ------------------------------------ */
@@ -200,7 +200,7 @@ export function createModel(host, opts = {}) {
   const dome = new THREE.SphereGeometry(1, 48, 10, 0, Math.PI * 2, 0, Math.PI / 2);
   dome.scale(16.5, 7.5, 16.5);
   { const c = W(V.oval.cx, V.oval.cy, 12); dome.translate(c.x, c.y, c.z); }
-  groups.G.add(new THREE.Mesh(dome, M.G.glass));
+  groups.G.add(new THREE.Mesh(dome, mat('G', 'basic', { role: 'vault', side: THREE.DoubleSide })));
   groups.G.add(new THREE.LineSegments(new THREE.EdgesGeometry(dome, 8), M.G.glassEdge));
 
   // Upper floors: the White House above, a ghost the visitor never enters
@@ -248,6 +248,65 @@ export function createModel(host, opts = {}) {
     const rec = { z, mesh, outline, c, g, ff };
     zoneMesh.set(z.id, rec); zoneByMesh.set(mesh, rec);
   });
+
+  /* orbs: one per room, the door into its eye-level view */
+  const orbGeo = new THREE.SphereGeometry(1.1, 24, 16), haloGeo = new THREE.SphereGeometry(2.3, 24, 16);
+  const orbs = new Map(), orbByMesh = new Map();
+  let orbsOn = !!opts.orbs;
+  zoneMesh.forEach(r => {
+    if (r.z.id === 'B9') return;
+    const at = (r.z.eye && r.z.eye.at) || r.c;
+    const p = W(at[0], at[1], r.ff + 4.6);
+    const core = new THREE.Mesh(orbGeo, mat(r.g, 'basic', { role: 'orb', transparent: false, depthWrite: true }));
+    const halo = new THREE.Mesh(haloGeo, mat(r.g, 'basic', { role: 'halo' }));
+    core.position.copy(p); halo.position.copy(p); core.renderOrder = 3; halo.renderOrder = 3;
+    core.visible = halo.visible = orbsOn;
+    groups[r.g].add(core, halo);
+    const o = { core, halo, rec: r, at };
+    orbs.set(r.z.id, o); orbByMesh.set(core, o); orbByMesh.set(halo, o);
+  });
+  const orbMeshes = [...orbByMesh.keys()];
+
+  /* people: one figure per permitted occupant, revealed by the crowd slider */
+  const people = {};
+  {
+    const geo = new THREE.CapsuleGeometry(.68, 3.1, 4, 10), headGeo = new THREE.SphereGeometry(.46, 14, 10);
+    const pal = ['#2f3a44', '#6b7a86', '#b8bfc4', '#8a5a3c', '#3e4f63', '#c8643a', '#9aa39d', '#55606b', '#a8443a', '#e6dfd3', '#4b5d4f', '#7c6a8a'];
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const per = { B: [], G: [] };
+    const eyes = [...orbs.values()].map(o => [o.at[0], o.at[1], o.rec.g]);
+    B.zones.forEach(z => {
+      if (!z.occ || z.id === 'B9' || z.id === 'G8') return;
+      const xs = z.poly.map(p => p[0]), ys = z.poly.map(p => p[1]);
+      const x0 = Math.min(...xs) + 1.5, x1 = Math.max(...xs) - 1.5, y0 = Math.min(...ys) + 1.5, y1 = Math.max(...ys) - 1.5;
+      for (let i = 0, tries = 0; i < z.occ && tries < z.occ * 60; tries++) {
+        const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0);
+        if (!inside([x, y], z.poly) || (z.level === 'G' && holes.some(h => inside([x, y], h)))) continue;
+        if (eyes.some(([ex, ey, lv]) => lv === z.level && Math.hypot(x - ex, y - ey) < 6)) continue;
+        per[z.level].push({ x, y, r: rnd(), c: pal[Math.floor(rnd() * pal.length)], s: .9 + rnd() * .18, ff: Lv[z.level].ff });
+        i++;
+      }
+    });
+    for (const g of ['B', 'G']) {
+      const list = per[g].sort((a, b) => a.r - b.r);
+      const im = new THREE.InstancedMesh(geo, mat(g, 'lambert', { role: 'person' }), list.length);
+      const hd = new THREE.InstancedMesh(headGeo, mat(g, 'lambert', { role: 'head' }), list.length);
+      const o = new THREE.Object3D(), col = new THREE.Color();
+      list.forEach((p, i) => {
+        o.scale.setScalar(p.s);
+        o.position.copy(W(p.x, p.y, p.ff + 2.23 * p.s)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, col.set(p.c));
+        o.position.copy(W(p.x, p.y, p.ff + 5.05 * p.s)); o.updateMatrix(); hd.setMatrixAt(i, o.matrix);
+      });
+      for (const m of [im, hd]) { m.count = 0; m.visible = false; groups[g].add(m); }
+      people[g] = { im, hd, rs: list.map(p => p.r) };
+    }
+  }
+  let crowd = 0;
+  function setCrowd(p) {
+    crowd = p;
+    for (const g in people) { const P = people[g]; let n = 0; while (n < P.rs.length && P.rs[n] < p) n++; P.im.count = P.hd.count = n; P.im.visible = P.hd.visible = n > 0; }
+    dirty = true;
+  }
 
   /* section plane indicators */
   const indMat = new THREE.MeshBasicMaterial({ color: '#ef5a2f', transparent: true, opacity: .035, side: THREE.DoubleSide, depthWrite: false });
@@ -347,6 +406,7 @@ export function createModel(host, opts = {}) {
     cam.left = -fw / 2 - offsetX * fw; cam.right = fw / 2 - offsetX * fw;
     cam.top = fh / 2; cam.bottom = -fh / 2;
     cam.updateProjectionMatrix();
+    pcam.aspect = w / h; pcam.updateProjectionMatrix();
     dirty = true;
   }
 
@@ -380,12 +440,16 @@ export function createModel(host, opts = {}) {
       else if (r === 'void') { m.color.set(T.glass); m.opacity = mode === 'day' ? .07 : .14; }
       else if (r === 'upper') m.color.set(T.upper);
       else if (r === 'upperEdge') m.color.set(T.upperEdge);
+      else if (r === 'orb') m.color.set(T.orb);
+      else if (r === 'head') m.color.set(mode === 'day' ? '#d9c2ad' : '#8a7462');
+      else if (r === 'vault') { m.color.set(mode === 'day' ? '#f4f1ec' : '#3a332c'); m.opacity = .55; }
+      else if (r === 'halo') { m.color.set(T.orb); m.opacity = .2; }
     });
     zoneMesh.forEach(r => {
       const col = zoneColor(r.z);
       const on = r === selected || r === hovered;
       r.mesh.material.color.copy(col);
-      r.mesh.material.opacity = on ? T.zoneHi : (selected ? T.zoneA * .55 : T.zoneA);
+      r.mesh.material.opacity = (on ? T.zoneHi : (selected ? T.zoneA * .55 : T.zoneA)) * (pov ? .18 : 1);
       r.outline.material.color.copy(r === selected ? new THREE.Color(mode === 'day' ? '#1d1d1f' : '#ffffff') : col);
       r.outline.material.opacity = r === selected ? 1 : .7;
     });
@@ -407,15 +471,17 @@ export function createModel(host, opts = {}) {
   function pickAt(cx, cy) {
     const r = renderer.domElement.getBoundingClientRect();
     const v = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(v, cam);
-    const hits = ray.intersectObjects([...zoneMeshes, ...occluders], false);
+    ray.setFromCamera(v, pov ? pcam : cam);
+    const hits = ray.intersectObjects([...zoneMeshes, ...occluders, ...(orbsOn ? orbMeshes : [])], false);
     for (const h of hits) {
       if (!h.object.visible || !h.object.parent.visible) continue;
       const g = Object.keys(groups).find(k => groups[k] === h.object.parent);
       if (zPlanes[g] && zPlanes[g].distanceToPoint(h.point) < 0) continue;
       if (!kept(h.point)) continue;
       if (h.object.material.userData.role === 'ctx') continue;
-      return zoneByMesh.get(h.object) || null;
+      if (orbByMesh.has(h.object)) { const o = orbByMesh.get(h.object); return { orb: o, rec: o.rec, point: h.point }; }
+      const rec = zoneByMesh.get(h.object);
+      return rec ? { rec, point: h.point } : null;
     }
     return null;
   }
@@ -428,22 +494,140 @@ export function createModel(host, opts = {}) {
     const rec = id ? zoneMesh.get(id) : null;
     selected = rec || null; paint(); emit('pick', selected ? selected.z : null);
   }
+  const cv = renderer.domElement;
   if (opts.interactive !== false) {
-    let down = null;
-    renderer.domElement.addEventListener('pointermove', e => { if (e.buttons) return; hover(pickAt(e.clientX, e.clientY)); });
-    renderer.domElement.addEventListener('pointerleave', () => hover(null));
-    renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
-    renderer.domElement.addEventListener('pointerup', e => {
-      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
-      const rec = pickAt(e.clientX, e.clientY);
-      select(rec ? rec.z.id : null);
+    let down = null, last = null;
+    cv.addEventListener('pointermove', e => {
+      if (pov && down && e.buttons) {
+        pov.yaw -= (e.clientX - last[0]) * .22; pov.pitch = Math.max(-75, Math.min(75, pov.pitch + (e.clientY - last[1]) * .18));
+        last = [e.clientX, e.clientY]; povTw = null; dirty = true; emit('povmove', pov); return;
+      }
+      if (e.buttons) return;
+      const h = pickAt(e.clientX, e.clientY);
+      if (pov) { cv.style.cursor = h ? (h.orb ? 'pointer' : 'crosshair') : 'grab'; return; }
+      hover(h ? h.rec : null);
+      if (h && h.orb) cv.style.cursor = 'pointer';
     });
+    cv.addEventListener('pointerleave', () => { if (!pov) hover(null); });
+    cv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; last = down; if (pov) cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointerup', e => {
+      const was = down; down = null;
+      if (!was || Math.hypot(e.clientX - was[0], e.clientY - was[1]) > 5) return;
+      const h = pickAt(e.clientX, e.clientY);
+      if (pov) {
+        if (!h) return;
+        if (h.orb || levelAt(h.point.y) !== levelAt(pov.z)) return enterPov(h.rec.z.id);
+        walkTo(h.point.x + CX, -h.point.z + CY);
+        return;
+      }
+      if (h && h.orb) return enterPov(h.rec.z.id);
+      select(h ? h.rec.z.id : null);
+    });
+    cv.addEventListener('wheel', e => {
+      if (!pov) return;
+      e.preventDefault(); e.stopPropagation();
+      pov.fov = Math.max(30, Math.min(100, pov.fov + e.deltaY * .04)); dirty = true;
+    }, { passive: false });
   }
+
+  /* ---------------------------------------------------------------
+     Eye level: step into a room, look around 360, walk room to room
+  --------------------------------------------------------------- */
+  const pcam = new THREE.PerspectiveCamera(70, 1, .3, 3000);
+  let pov = null, povTw = null, saved = null;
+  const keys = new Set(), EYE = 5.4;
+  const levelAt = z => z < -1 ? 'B' : 'G';
+  const yawTo = (x0, y0, x1, y1) => Math.atan2(x1 - x0, y1 - y0) / D2R;
+  const walls = [];
+  scene.traverse(o => { if (o.isMesh && ['wall', 'glass'].includes(o.material.userData.role)) walls.push(o); });
+  const zoneAt = (x, y, g) => [...zoneMesh.values()].find(r => r.g === g && inside([x, y], r.z.poly));
+
+  function enterPov(id) {
+    const r = zoneMesh.get(id); if (!r) return;
+    const e = r.z.eye || {}, at = e.at || r.c, z = r.ff + EYE;
+    if (!pov) {
+      saved = { ...S }; tw = null;
+      Object.assign(S, { cutZ: 90, xOn: 0, yOn: 0, explode: 0, upper: 0 });
+      apply();
+      controls.enabled = false;
+      pov = { x: at[0], y: at[1], z, yaw: e.look ?? yawTo(at[0], at[1], 108, 56), pitch: -2, fov: 72 };
+    } else {
+      let yaw = e.look ?? pov.yaw, d = yaw - pov.yaw; d = ((d % 360) + 540) % 360 - 180;
+      povTw = { from: { x: pov.x, y: pov.y, z: pov.z, yaw: pov.yaw }, to: { x: at[0], y: at[1], z, yaw: pov.yaw + d }, t0: performance.now(), ms: 1200 };
+    }
+    pov.zone = r.z; pov.g = r.g;
+    selected = r; hovered = null; paint();
+    cv.style.cursor = 'grab';
+    emit('pov', pov); emit('povmove', pov);
+  }
+  function exitPov() {
+    if (!pov) return;
+    pov = null; povTw = null; keys.clear();
+    Object.assign(S, saved || {}); apply(); paint();
+    controls.enabled = opts.interactive !== false;
+    cv.style.cursor = '';
+    emit('pov', null);
+  }
+  function walkTo(x, y) {
+    const g = levelAt(pov.z), outline = g === 'G' ? B.ground : B.basement;
+    if (!inside([x, y], outline) || (g === 'G' && holes.some(h => inside([x, y], h)))) return;
+    povTw = { from: { x: pov.x, y: pov.y, z: pov.z, yaw: pov.yaw }, to: { x, y, z: pov.z, yaw: pov.yaw }, t0: performance.now(), ms: 900 };
+  }
+  function tryMove(dx, dy) {
+    const g = levelAt(pov.z), ff = Lv[g].ff, nx = pov.x + dx, ny = pov.y + dy;
+    const outline = g === 'G' ? B.ground : B.basement;
+    if (!inside([nx, ny], outline) || (g === 'G' && holes.some(h => inside([nx, ny], h)))) return false;
+    const from = W(pov.x, pov.y, ff + 3), dir = W(nx, ny, ff + 3).sub(from), len = dir.length();
+    ray.set(from, dir.normalize()); ray.far = len + 1.2;
+    const hit = ray.intersectObjects(walls.filter(m => m.parent === groups[g]), false)[0];
+    ray.far = Infinity;
+    if (hit) return false;
+    pov.x = nx; pov.y = ny;
+    return true;
+  }
+  function trackZone() {
+    const r = zoneAt(pov.x, pov.y, levelAt(pov.z));
+    if (r && r.z !== pov.zone) { pov.zone = r.z; pov.g = r.g; selected = r; paint(); emit('pov', pov); }
+    emit('povmove', pov);
+  }
+  function povStep(now, dt) {
+    if (povTw) {
+      const t = Math.min(1, (now - povTw.t0) / povTw.ms), e = ease(t);
+      for (const k of ['x', 'y', 'z', 'yaw']) pov[k] = povTw.from[k] + (povTw.to[k] - povTw.from[k]) * e;
+      if (t >= 1) { povTw = null; trackZone(); } else emit('povmove', pov);
+      dirty = true;
+    } else if (keys.size) {
+      const k = c => keys.has(c);
+      const f = (k('w') || k('arrowup') ? 1 : 0) - (k('s') || k('arrowdown') ? 1 : 0);
+      const st = (k('d') ? 1 : 0) - (k('a') ? 1 : 0);
+      const turn = (k('arrowright') || k('e') ? 1 : 0) - (k('arrowleft') || k('q') ? 1 : 0);
+      pov.yaw += turn * 75 * dt;
+      const y = pov.yaw * D2R, sp = (k('shift') ? 26 : 13) * dt;
+      const dx = (Math.sin(y) * f + Math.cos(y) * st) * sp, dy = (Math.cos(y) * f - Math.sin(y) * st) * sp;
+      if (dx || dy) { if (!tryMove(dx, dy)) { tryMove(dx, 0) || tryMove(0, dy); } }
+      trackZone();
+      dirty = true;
+    }
+    const y = pov.yaw * D2R, p = pov.pitch * D2R;
+    pcam.position.copy(W(pov.x, pov.y, pov.z));
+    pcam.lookAt(pcam.position.clone().add(new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p))));
+    if (pcam.fov !== pov.fov) { pcam.fov = pov.fov; pcam.updateProjectionMatrix(); }
+  }
+  const KEYS = ['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
+  addEventListener('keydown', e => {
+    if (!pov || (e.target.closest && e.target.closest('input, textarea'))) return;
+    const k = e.key.toLowerCase();
+    if (k === 'escape') { exitPov(); return; }
+    if (KEYS.includes(k)) { keys.add(k); e.preventDefault(); }
+  });
+  addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+  addEventListener('blur', () => keys.clear());
 
   /* labels -------------------------------------------------------- */
   const tmp = new THREE.Vector3();
   function placeLabels() {
     const w = host.clientWidth, h = host.clientHeight, off = OFF();
+    if (pov) return placePovLabels(w, h);
     labels.forEach(L => {
       let show = false;
       if (L.kind === 'zone') {
@@ -461,6 +645,31 @@ export function createModel(host, opts = {}) {
         if (Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05) show = false;
         L.el.style.transform = `translate(${(tmp.x + 1) / 2 * w}px, ${(1 - tmp.y) / 2 * h}px)`;
       }
+      L.el.classList.toggle('on', show);
+    });
+  }
+
+  function placePovLabels(w, h) {
+    const g = levelAt(pov.z), eye = pcam.position;
+    labels.forEach(L => {
+      let show = false;
+      if (L.kind === 'zone' && L.g === g && L.id !== pov.zone.id && orbs.get(L.id)) {
+        const o = orbs.get(L.id);
+        tmp.copy(W(o.at[0], o.at[1], Lv[g].ff + 8));
+        const d = tmp.distanceTo(eye);
+        if (d < 150) {
+          const dir = tmp.clone().sub(eye).normalize();
+          ray.set(eye, dir); ray.far = d - 1;
+          const hit = ray.intersectObjects(walls.filter(m => m.parent === groups[g]), false)[0];
+          ray.far = Infinity;
+          if (!hit) {
+            tmp.project(pcam);
+            show = tmp.z < 1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05;
+            if (show) L.el.style.transform = `translate(${(tmp.x + 1) / 2 * w}px, ${(1 - tmp.y) / 2 * h}px)`;
+          }
+        }
+      }
+      L.el.classList.remove('sel');
       L.el.classList.toggle('on', show);
     });
   }
@@ -483,13 +692,20 @@ export function createModel(host, opts = {}) {
   }
 
   /* loop ---------------------------------------------------------- */
-  let running = true, raf = 0;
+  let running = true, raf = 0, tPrev = performance.now();
   function frame(now) {
     raf = requestAnimationFrame(frame);
+    const dt = Math.min(.05, (now - tPrev) / 1000); tPrev = now;
     if (!running) return;
     step(now);
-    if (controls.enabled) controls.update();
-    if (dirty) { renderer.render(scene, cam); placeLabels(); dirty = false; }
+    if (pov) povStep(now, dt);
+    else if (controls.enabled) controls.update();
+    if (orbsOn) {
+      const k = 1 + .16 * Math.sin(now / 380);
+      orbs.forEach(o => o.halo.scale.setScalar(k * (pov && o.rec.z === pov.zone ? 0 : 1)));
+      dirty = true;
+    }
+    if (dirty) { renderer.render(scene, pov ? pcam : cam); placeLabels(); dirty = false; }
   }
   new ResizeObserver(resize).observe(host);
   resize(); paint();
@@ -506,7 +722,11 @@ export function createModel(host, opts = {}) {
     setLevelOnly(l) { levelOnly = l; apply(); },
     setOffset(x) { offsetX = x; resize(); },
     pause(p) { running = !p; if (!p) dirty = true; },
-    render() { step(performance.now()); renderer.render(scene, cam); placeLabels(); },
+    render() { step(performance.now()); if (pov) povStep(performance.now(), 0); renderer.render(scene, pov ? pcam : cam); placeLabels(); },
+    enterPov, exitPov, get pov() { return pov; },
+    look(yaw, pitch) { if (pov) { pov.yaw = yaw; pov.pitch = pitch ?? pov.pitch; dirty = true; } },
+    setOrbs(on) { orbsOn = on; orbs.forEach(o => o.core.visible = o.halo.visible = on); dirty = true; },
+    setCrowd, get crowd() { return crowd; },
     zoneColor: z => '#' + zoneColor(z).getHexString(),
     focus(id, ms = 1000, extra = {}) {
       const r = zoneMesh.get(id); if (!r) return;
@@ -538,6 +758,8 @@ function inside([px, py], poly) {
 }
 
 export const VIEWS = {
+  elevS:   { azim: 0, elev: 0, zoom: 1.35, tx: 0, ty: 34, tz: 0 },
+  elevE:   { azim: 90, elev: 0, zoom: 1.6, tx: 0, ty: 34, tz: 0 },
   axon:    { azim: 42, elev: 30, zoom: 1, tx: 0, ty: 0, tz: 0 },
   plan:    { azim: 0, elev: 89.95, zoom: 1.05, tx: 0, ty: 0, tz: 0 },
   section: { azim: 0, elev: 0, zoom: 1.45, tx: 0, ty: 22, tz: 0 },

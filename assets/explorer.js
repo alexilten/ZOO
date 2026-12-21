@@ -29,7 +29,8 @@ export function mountExplorer(root, opts = {}) {
       <div class="xp-brand"><span class="caps">NUZOO</span><b>256 Grant</b><span class="caps xp-live">Explorer</span></div>
       <div class="seg xp-views" role="tablist">
         <button data-view="axon" class="on">Axon</button><button data-view="plan">Plan</button>
-        <button data-view="section">Section A-A</button><button data-view="long">Section B-B</button>
+        <button data-view="section">Section A</button><button data-view="long">Section B</button>
+        <button data-view="elevS">Sutter elev.</button><button data-view="elevE">Grant elev.</button>
       </div>
       <div class="xp-time">
         <div class="seg xp-mode"><button data-mode="day" class="on">Day</button><button data-mode="night">After Dark</button></div>
@@ -81,22 +82,37 @@ export function mountExplorer(root, opts = {}) {
       </section>
 
       <section>
-        <div class="row h"><h4 class="caps">Rooms</h4><label class="tog small"><input type="checkbox" data-labels><i></i>Labels</label></div>
+        <h4 class="caps">Layers</h4>
+        <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-orbs checked><i></i>Room orbs <small>click one to step inside</small></label></div></div>
+        <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-people><i></i>People</label><output data-crowd>60% of capacity</output></div>
+          <input type="range" data-crowd-r min="0" max="1" step=".01" value=".6"></div>
+        <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-labels><i></i>Room names</label></div></div>
+      </section>
+
+      <section>
+        <div class="row h"><h4 class="caps">Rooms</h4></div>
         <div class="xp-rooms"></div>
       </section>
     </aside>
 
     <article class="xp-card" hidden></article>
+    <div class="xp-hud" hidden>
+      <div class="caps" data-h-k></div>
+      <b data-h-n></b>
+      <p data-h-u></p>
+      <div class="hb"><span>Drag to look around · W A S D or arrows to walk · click the floor or an orb to go there · Esc to leave</span>
+      <button data-exit>Back to the model</button></div>
+    </div>
     <div class="xp-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view">⤢</button></div>
     <div class="xp-foot caps">Traced from SD set Dec 2026 · all dims ± · field verify</div>
     <div class="xp-lightbox" hidden></div>`;
 
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
-  const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 } });
+  const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 }, orbs: true });
   const S = model.state;
   if (embedded) {
     model.three.renderer.domElement.addEventListener('wheel', e => {
-      if (!e.ctrlKey) return;                  // plain wheel bubbles up to the deck
+      if (model.pov || !e.ctrlKey) return;     // plain wheel bubbles up to the deck
       e.preventDefault(); e.stopPropagation();
       model.set({ zoom: Math.max(.45, Math.min(9, S.zoom * Math.exp(-e.deltaY * .01))) });
     }, { passive: false });
@@ -137,6 +153,8 @@ export function mountExplorer(root, opts = {}) {
     if (name === 'section') Object.assign(v, { yOn: 1, xOn: 0, yFlip: 0, cutZ: 90, explode: 0, upper: Math.max(S.upper, .6) });
     if (name === 'long') Object.assign(v, { xOn: 1, yOn: 0, xFlip: 0, cutZ: 90, explode: 0, upper: Math.max(S.upper, .6) });
     if (name === 'axon') Object.assign(v, { xOn: 0, yOn: 0 });
+    if (name === 'elevS' || name === 'elevE') Object.assign(v, { xOn: 0, yOn: 0, cutZ: 90, explode: 0, upper: 1 });
+    if (model.pov) model.exitPov();
     ['xOn', 'yOn', 'xFlip', 'yFlip'].forEach(k => { if (k in v) { model.set({ [k]: v[k] }); delete v[k]; } });
     model.to(v, 1100);
     if (v.cutZ != null) keyLevel(v.cutZ < 0 ? 'B' : 'G');
@@ -187,8 +205,30 @@ export function mountExplorer(root, opts = {}) {
     }
   }
 
-  /* labels */
+  /* layers */
   $('[data-labels]').addEventListener('change', e => model.setLabels(e.target.checked));
+  $('[data-orbs]').addEventListener('change', e => model.setOrbs(e.target.checked));
+  const crowdR = $('[data-crowd-r]'), crowdO = $('[data-crowd]'), peopleT = $('[data-people]');
+  const crowd = () => { model.setCrowd(peopleT.checked ? +crowdR.value : 0); crowdO.textContent = `${Math.round(crowdR.value * 100)}% of capacity`; };
+  peopleT.addEventListener('change', crowd);
+  crowdR.addEventListener('input', () => { peopleT.checked = true; crowd(); });
+
+  /* eye level */
+  const hud = $('.xp-hud');
+  $('[data-exit]').addEventListener('click', () => model.exitPov());
+  model.on('pov', p => {
+    root.classList.toggle('pov', !!p);
+    document.body.classList.toggle('xp-pov', !!p);
+    hud.hidden = !p;
+    if (!p) { keyLevel(S.cutZ < 0 ? 'B' : 'G'); drawYou(null); return; }
+    const z = p.zone, night = model.mode === 'night';
+    $('[data-h-k]').textContent = `${z.id} · ${z.level === 'G' ? 'Ground' : 'Basement'} · ${fmt(z.area)} sf · ${z.ceil}`;
+    $('[data-h-n]').textContent = z.name;
+    $('[data-h-u]').textContent = night ? z.night : z.day;
+    if (kpLevel !== z.level) keyLevel(z.level);
+    current = z; rooms(); keyZones();
+  });
+  model.on('povmove', p => drawYou(p));
 
   /* rooms list */
   function rooms() {
@@ -202,6 +242,8 @@ export function mountExplorer(root, opts = {}) {
   }
   root.addEventListener('click', e => {
     const r = e.target.closest('[data-room]'); if (!r) return;
+    if (e.target.closest('[data-enter]')) return;
+    if (model.pov) return model.enterPov(r.dataset.room);
     openRoom(r.dataset.room, true);
   });
   root.addEventListener('pointerover', e => { const r = e.target.closest('[data-room]'); if (r) model.hover(r.dataset.room); });
@@ -242,11 +284,13 @@ export function mountExplorer(root, opts = {}) {
       </dl>
       <div class="use ${night ? '' : 'now'}"><span class="caps">Day · 9–6</span><p>${esc(z.day)}</p></div>
       <div class="use ${night ? 'now' : ''}"><span class="caps">After Dark · 6–12</span><p>${esc(z.night)}</p></div>
+      ${z.id !== 'B9' ? `<button class="enter" data-enter="${z.id}">Step inside <span>→</span></button>` : ''}
       ${z.tech ? `<p class="tech"><span class="caps">Encounter / tech</span>${esc(z.tech)}</p>` : ''}
       ${z.verify ? `<p class="verify"><span class="caps">Field verify</span>${esc(z.verify)}</p>` : ''}
       ${media.length ? `<div class="strip">${media.map((m, i) => `<button data-media="${i}" title="${m.cap}">${m.t === 'img'
         ? `<img src="${base}${m.src}" alt="" loading="lazy">` : `<img src="${base}${m.poster}" alt=""><span class="play">▶</span>`}</button>`).join('')}</div>` : ''}`;
     el.querySelector('.x').onclick = () => model.select(null);
+    const en = el.querySelector('[data-enter]'); if (en) en.onclick = () => model.enterPov(z.id);
     el.querySelectorAll('[data-media]').forEach(b => b.onclick = () => lightbox(media[+b.dataset.media], base));
   }
   function lightbox(m, base) {
@@ -266,6 +310,7 @@ export function mountExplorer(root, opts = {}) {
     <polygon class="kp-out" points=""></polygon>
     <g class="kcut"><line class="ky" x1="-70" x2="230"/><rect class="kyh" x="-70" width="300" height="8"/>
       <line class="kx" y1="-22" y2="150"/><rect class="kxh" y="-22" width="8" height="172"/></g>
+    <g class="you" style="display:none"><path d="M0 0 L-9 -16 A18 18 0 0 1 9 -16 Z"/><circle r="2.6"/></g>
     <text class="kst" x="100" y="${111.3 + 12}" text-anchor="middle">SUTTER ST</text>
     <text class="kst" x="${216 + 6}" y="50" transform="rotate(90 222 50)" text-anchor="middle">GRANT AVE</text>`;
   function keyLevel(L) {
@@ -286,6 +331,12 @@ export function mountExplorer(root, opts = {}) {
     set('.kx', { x1: xx, x2: xx }); set('.kxh', { x: xx - 4 });
     svg.querySelector('.ky').classList.toggle('off', !(S.yOn > .5));
     svg.querySelector('.kx').classList.toggle('off', !(S.xOn > .5));
+  }
+  function drawYou(p) {
+    const g = svg.querySelector('.you');
+    if (!p) { g.style.display = 'none'; return; }
+    g.style.display = '';
+    g.setAttribute('transform', `translate(${p.x} ${111.3 - p.y}) rotate(${p.yaw})`);
   }
   let drag = null;
   const svgPt = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };

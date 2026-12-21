@@ -8,16 +8,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,200..600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/explorer.css?v=1">
+<link rel="stylesheet" href="../assets/explorer.css?v=2">
 <style>html,body{margin:0;height:100%;overflow:hidden} #app{position:fixed;inset:0}
 .back{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:5}</style>
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script>
 </head>
 <body>
   <div id="app"></div>
-  <script src="../assets/building.js?v=1"></script>
+  <script src="../assets/building.js?v=2"></script>
   <script type="module">
-    import { mountExplorer } from '../assets/explorer.js?v=1';
+    import { mountExplorer } from '../assets/explorer.js?v=2';
     const x = mountExplorer(document.getElementById('app'), { base: '../' });
     const q = new URLSearchParams(location.search);
     if (q.get('mode') === 'night') x.setMode('night');
