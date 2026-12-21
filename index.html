@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NUZOO · 256 Grant Avenue</title>
+<meta name="claude:search" content="A full-screen presentation site that moves one 16:9 page at a time, opening on a live 3D model of a building that turns and cuts open as the pages change. A live explorer dashboard lets you slice the model by level and section, explode floors and click rooms for their data. Clean white, light type, an orange accent, with dark pages for the evening programme.">
+<meta name="description" content="NUZOO San Francisco flagship at 256 Grant Avenue: the building, Day and After Dark, a live model to cut open and explore, the drawings, the views and the retail idea.">
+<meta name="theme-color" content="#ffffff">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,200..600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2210%22 fill=%22none%22 stroke=%22%231d1d1f%22 stroke-width=%222.4%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%223.2%22 fill=%22%23ef5a2f%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/site.css?v=20261221a">
+<link rel="stylesheet" href="assets/explorer.css?v=20261221a">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <div id="stage" aria-hidden="true"></div>
+
+  <main id="viewport" aria-live="polite">
+    <div id="track"></div>
+  </main>
+
+  <div id="progress" aria-hidden="true"><span></span></div>
+
+  <nav id="menu" aria-label="Chapters">
+    <button id="menu-btn" aria-expanded="false" aria-controls="menu-panel" aria-label="Open chapters">
+      <span></span><span></span>
+    </button>
+    <div id="menu-panel" role="menu"></div>
+  </nav>
+
+  <script src="assets/building.js?v=20261221a"></script>
+  <script src="assets/content.js?v=20261221a"></script>
+  <script type="module" src="assets/site.js?v=20261221a"></script>
+</body>
+</html>

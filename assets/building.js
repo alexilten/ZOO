@@ -1,0 +1,217 @@
+/* ------------------------------------------------------------------
+   256 Grant Avenue / 255 Sutter Street: the building as data.
+
+   Traced from the schematic design set (SD-101 ground, SD-102 basement,
+   SD-201 section A-A, SD-601 room schedule). Units are feet.
+     x  west to east, 0 = west wall of the ground floor (216' to Grant)
+     y  south to north, 0 = Sutter Street wall line (111'-4" to the north wall)
+     z  height, 0 = ground finish floor
+   Everything here is ± and FIELD VERIFY, like the drawings it came from.
+   Edit this file to move a wall, rename a room or change a program.
+------------------------------------------------------------------- */
+window.BLDG = (() => {
+  const levels = {
+    B:  { name: 'Basement', ff: -15, ceil: -3.5, clear: '11′-6″' },
+    G:  { name: 'Ground',   ff: 0,   ceil: 14,   clear: '14′-0″', structure: 19.5 },
+    L2: { name: 'Level 2',  ff: 21 },
+    L3: { name: 'Level 3',  ff: 42 },
+    L4: { name: 'Level 4',  ff: 57 },
+    L5: { name: 'Level 5',  ff: 72 },
+    R:  { name: 'Roof',     ff: 85 }
+  };
+
+  // Ground floor outline, counter-clockwise from the Sutter/west corner
+  const arc = [];
+  for (let i = 0; i <= 12; i++) {           // corner glazing, Sutter to Grant, r = 27'
+    const a = -Math.PI / 2 + (i / 12) * Math.PI / 2;
+    arc.push([189 + 27 * Math.cos(a), 27 + 27 * Math.sin(a)]);
+  }
+  const ground = [[0, 0], ...arc, [216, 111.3], [96.4, 111.3], [96.4, 91.5], [48.3, 91.5], [48.3, 83.5], [20.4, 83.5], [0, 49.5]];
+
+  // Exterior wall runs with what fills them: solid, glass (storefront) or open (entry)
+  const facade = [
+    { a: [0, 0], b: [53, 0], t: 'solid' },
+    { a: [53, 0], b: [71, 0], t: 'open', entry: 'E1' },
+    { a: [71, 0], b: [80, 0], t: 'solid' },
+    { a: [80, 0], b: [189, 0], t: 'glass' },
+    ...arc.slice(0, -1).map((p, i) => ({ a: p, b: arc[i + 1], t: 'glass' })),
+    { a: [216, 27], b: [216, 31], t: 'solid' },
+    { a: [216, 31], b: [216, 90], t: 'glass' },
+    { a: [216, 90], b: [216, 93], t: 'solid' },
+    { a: [216, 93], b: [216, 101], t: 'open', entry: 'E3' },
+    { a: [216, 101], b: [216, 111.3], t: 'solid' },
+    { a: [216, 111.3], b: [96.4, 111.3], t: 'solid' },
+    { a: [96.4, 111.3], b: [96.4, 91.5], t: 'solid' },
+    { a: [96.4, 91.5], b: [48.3, 91.5], t: 'solid' },
+    { a: [48.3, 91.5], b: [48.3, 83.5], t: 'solid' },
+    { a: [48.3, 83.5], b: [20.4, 83.5], t: 'solid' },
+    { a: [20.4, 83.5], b: [0, 49.5], t: 'solid' },
+    { a: [0, 49.5], b: [0, 0], t: 'solid' }
+  ];
+
+  // Basement: 277'-2" x 149'-10", runs west under 255 Sutter and south under the sidewalk
+  const basement = [[-62, -13.3], [202.3, -13.3], [216.5, 15.3], [216.5, 136.5], [-62, 136.5]];
+
+  const grid = {
+    x: { 1: 18.7, 2: 45.2, 3: 78.5, 4: 104.3, 5: 130, 6: 155.8, 7: 181.1 },
+    y: { A: 10.25, B: 33.75, C: 57.9, D: 83.7 },
+    by: { S: 0, B: 33.5, C: 58.8, D: 84.3, E: 109.3 }
+  };
+
+  const walls = {
+    G: [
+      [45, 9.6, 53, 9.6], [71, 9.6, 78.5, 9.6], [78.5, 9.6, 78.5, 16],
+      [45, 10, 45, 26.7], [45, 41, 45, 52], [45, 65, 45, 82],
+      [78.5, 33, 78.5, 40], [78.5, 52, 78.5, 62], [78.5, 70, 78.5, 83.5],
+      [78.5, 77.5, 100, 77.5], [100, 77.5, 100, 72],
+      [104.3, 0, 104.3, 8], [104.3, 30, 104.3, 36],
+      [130, 0, 130, 8], [130, 30, 130, 36], [130, 100, 130, 111.3],
+      [155.8, 2, 155.8, 36], [155.8, 50, 155.8, 58], [155.8, 82, 155.8, 92], [155.8, 101, 155.8, 111.3],
+      [181.1, 30, 181.1, 40], [181.1, 58, 181.1, 90], [181.1, 101, 181.1, 111.3],
+      [138, 83.7, 148, 83.7], [160, 83.7, 175, 83.7], [190, 83.7, 198, 83.7]
+    ],
+    B: [
+      [-8.5, 2.5, -8.5, 14], [-8.5, 26, -8.5, 64], [-8.5, 76, -8.5, 86.5],
+      [-8.5, 0, 25, 0], [30, 0, 52, 0], [58, 0, 103.2, 0], [107, 0, 149.3, 0],
+      [18, 109.3, 77.1, 109.3], [18, 109.3, 18, 102],
+      [18, 10, 18, 20], [18, 40, 18, 52], [18, 74, 18, 95],
+      [77.1, 12, 77.1, 17], [77.1, 35, 77.1, 45], [77.1, 58, 77.1, 65], [77.1, 80, 77.1, 85],
+      [149.3, 0, 149.3, 38], [149.3, 48, 149.3, 84.3]
+    ]
+  };
+
+  const columns = {
+    G: [[45.2, 10.25], [78.5, 83.7], [104.3, 83.7],
+        ...[78.5, 104.3, 130, 155.8, 181.1].flatMap(x => [[x, 33.75], [x, 57.9]]),
+        [130, 83.7], [155.8, 83.7], [181.1, 83.7]],
+    B: [...[18, 44.2, 77.1, 103.2, 129.1].flatMap(x => [[x, 0], [x, 33.5], [x, 58.8], [x, 84.3], [x, 109.3]]),
+        [155.2, 33.5], [155.2, 58.8], [155.2, 109.3], [180.7, 105], [211, 105], [211, 58.8]]
+  };
+
+  // Openings through the ground slab
+  const voids = {
+    clearing: { x0: 104.3, x1: 130, y0: 9.6, y1: 57.9, z0: -15, z1: 19.5 },   // 25'-8" x 48'-4", 34'-6" tall
+    oval:     { cx: 62, cy: 47, rx: 10.4, ry: 10.8 },                            // 20'-10" x 21'-7" stair well
+    stair2:   { x0: 109, x1: 131, y0: 77, y1: 83 }                               // 21'-8" x 6'-0"
+  };
+
+  const shafts = [{ x0: 36.7, x1: 44.4, y0: 65, y1: 75 }, { x0: 172, x1: 180.5, y0: 60, y1: 72 }];
+
+  const entries = [
+    { id: 'E1', name: 'Sutter entry', at: [62, 0] },
+    { id: 'E2', name: 'Corner entry', at: [202.8, 8.7] },
+    { id: 'E3', name: 'Grant entry',  at: [216, 97] }
+  ];
+
+  const R = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+  /* Programme families. Colours are the legend everywhere on the site. */
+  const cats = {
+    arrival:   { name: 'Arrival',             color: '#8e989d' },
+    encounter: { name: 'Encounter',           color: '#ef5a2f' },
+    immersive: { name: 'Immersive',           color: '#3ea3c6' },
+    gallery:   { name: 'Galleries',           color: '#c9a46c' },
+    deeptime:  { name: 'Deep Time',           color: '#7a6fb0' },
+    theater:   { name: 'Theater + dining',    color: '#c2477a' },
+    retail:    { name: 'Shop + café',         color: '#4f9a78' },
+    support:   { name: 'Support',             color: '#b9c2c6' }
+  };
+
+  /* Rooms, from the SD-601 schedule. day / night: what the room does in
+     NUZOO Day and NUZOO After Dark (Travis, Dec 2026: the theater is the
+     immersive room for the restaurant, and it entertains the café by day).
+     refs: images that show the intent; r3: the Round 3 view of the room. */
+  const zones = [
+    { id: 'G1', name: 'West Hall', level: 'G', poly: [[0, 0], [45, 0], [45, 83.5], [20.4, 83.5], [0, 49.5]],
+      area: 3426, ceil: '14′-0″', occ: 115, tech: '', verify: 'Floor level vs Sutter',
+      cat: 'theater', day: 'The NUZOO theater, café seating inside the immersive room',
+      night: 'The NUZOO theater becomes the restaurant: dinner inside the encounter',
+      refs: ['media/refs/mezz-01.jpg', 'media/refs/mezz-02.jpg'], motion: ['Amphimez01', 'Flocks_01'] },
+    { id: 'G2', name: 'Sutter Entry', level: 'G', poly: R(53, 0, 71, 9.6),
+      area: 341, ceil: '14′-0″', occ: 12, tech: 'Portal media', cat: 'arrival',
+      day: 'Daytime entry and ticket scan', night: 'After Dark arrival, host stand for the theater' },
+    { id: 'G3', name: 'The Rotunda', level: 'G', poly: [[45.2, 9.6], [78.5, 9.6], [78.5, 83.5], [45.2, 83.5]],
+      area: 2447, ceil: '15′ to 22′-6″ vault', occ: 82, tech: 'Niche vitrines, okapi + bird', verify: 'Vault crown height',
+      cat: 'encounter', nightCat: 'theater', day: 'Niche vitrines around the oval stair',
+      night: 'Candlelit stage under the arch: quartet, harp, a spotlit hunt',
+      refs: ['media/refs/quartet-owl.jpg', 'media/refs/cheetah-spotlight.jpg'], motion: ['HarpOwl01', 'Fin_01'], r3: 'media/r3/r3-12.jpg' },
+    { id: 'G4', name: 'Encounter Room 1', level: 'G', poly: R(78.5, 57.9, 104.3, 77.5),
+      area: 492, ceil: '14′-0″', occ: 17, tech: 'LED wall', cat: 'encounter',
+      day: 'Encounter: one animal, life size', night: 'Encounter, lit low', r3: 'media/r3/r3-13.jpg' },
+    { id: 'G5', name: 'Stair Hall', level: 'G', poly: R(104.3, 57.9, 155.8, 83.7),
+      area: 1289, ceil: '14′-0″', occ: 43, tech: 'Backlit wall, Stair 2', verify: 'Stair 2 opening',
+      cat: 'arrival', day: 'Hinge between the encounter rooms, Stair 2 down to the ocean',
+      night: 'Route down to Open Ocean', r3: 'media/r3/r3-15.jpg' },
+    { id: 'G6', name: 'Encounter Room 2', level: 'G', poly: R(78.5, 33.75, 104.3, 57.9),
+      area: 644, ceil: '14′-0″', occ: 22, tech: 'LED wall, musk ox', cat: 'encounter',
+      day: 'Encounter: musk ox', night: 'Encounter, lit low', r3: 'media/r3/r3-13.jpg' },
+    { id: 'G7', name: 'Encounter Room 3', level: 'G', poly: R(78.5, 9.6, 104.3, 33.75),
+      area: 794, ceil: '14′-0″', occ: 27, tech: 'LED wall', cat: 'encounter',
+      day: 'Encounter', night: 'Okapi and modular synth: a listening room',
+      refs: ['media/refs/okapi-synth.jpg'] },
+    { id: 'G8', name: 'The Clearing', level: 'G', poly: R(104.3, 9.6, 130, 57.9),
+      area: 1240, ceil: '34′-6″ void', occ: 0, tech: 'View down to Open Ocean', verify: 'Slab + beams at 4/5',
+      cat: 'immersive', day: 'A new hole in the floor: look down into the ocean',
+      night: 'Light from the ocean rises through the building', r3: 'media/r3/r3-17.jpg' },
+    { id: 'G9', name: 'Encounter Room 4', level: 'G', poly: R(130, 33.75, 155.8, 57.9),
+      area: 644, ceil: '14′-0″', occ: 22, tech: 'LED wall', cat: 'encounter',
+      day: 'Encounter', night: 'Encounter, lit low' },
+    { id: 'G10', name: 'Quiet Room', level: 'G', poly: R(130, 0, 155.8, 33.75),
+      area: 794, ceil: '14′-0″', occ: 27, tech: 'Low light, acoustic', cat: 'encounter',
+      day: 'Low light, a place to sit', night: 'Lounge' },
+    { id: 'G11', name: 'Grant Hall', level: 'G', poly: R(155.8, 83.7, 216, 111.3),
+      area: 1993, ceil: '14′-0″', occ: 67, tech: 'Shop, café', cat: 'retail',
+      day: 'The flagship store: apparel and stuffies, off the Grant entry', night: 'Bar and late shop',
+      refs: ['media/retail/rp-03.jpg', 'media/retail/rp-04.jpg'] },
+    { id: 'G12', name: 'Gallery 5', level: 'G', poly: R(155.8, 57.9, 181.1, 83.7),
+      area: 633, ceil: '14′-0″', occ: 22, tech: 'Vitrines', cat: 'gallery',
+      day: 'Vitrines', night: 'Night gallery' },
+    { id: 'G13', name: 'Gallery 6', level: 'G', poly: R(155.8, 0, 181.1, 57.9),
+      area: 1405, ceil: '14′-0″', occ: 47, tech: 'Reptile vitrines', cat: 'gallery',
+      day: 'Reptile vitrines', night: 'The long gallery after dark: big cats in the frames',
+      refs: ['media/refs/hunt-gallery.jpg'], motion: ['Kill_01'] },
+    { id: 'G14', name: 'The Corner Window', level: 'G', poly: [[181.1, 0], [189, 0], ...arc.slice(1, -1), [216, 27], [216, 83.7], [181.1, 83.7]],
+      area: 2724, ceil: '14′-0″', occ: 91, tech: 'Window displays, rhino, fox', verify: 'Curved glass, sill',
+      cat: 'gallery', day: 'The street sees the animals through the curved glass',
+      night: 'NUZOO After Dark on Grant: the window is the sign',
+      refs: ['media/refs/after-dark-grant.jpg'], r3: 'media/r3/r3-14.jpg' },
+    { id: 'G15', name: 'Guest Services', level: 'G', poly: R(96.4, 83.7, 155.8, 111.3),
+      area: 1510, ceil: '14′-0″', occ: 11, tech: 'WCs, coats, staff', cat: 'support',
+      day: 'WCs, coats, staff', night: 'Coat check for the theater' },
+
+    { id: 'B1', name: 'The Shoreline', level: 'B', poly: R(44.2, 0, 103.2, 33.5),
+      area: 2463, ceil: '11′-6″', occ: 83, tech: 'Oculus, shoreline media', cat: 'immersive',
+      day: 'Arrive at the foot of the oval stair: land meets water', night: 'Shoreline lounge', r3: 'media/r3/r3-16.jpg' },
+    { id: 'B2', name: 'Open Ocean', level: 'B', poly: [[44.2, 33.5], [103.2, 33.5], [103.2, 0], [129.1, 0], [129.1, 84.3], [44.2, 84.3]],
+      area: 3923, ceil: '11′-6″', occ: 262, tech: '30′ LED wall, humpback', verify: 'Clear height to slab',
+      cat: 'immersive', day: 'The humpback passes: the 30′ wall under the Clearing',
+      night: 'DJ nights beneath the aquatic portals',
+      refs: ['media/refs/dj-aquatic.jpg'], r3: 'media/r3/r3-18.jpg' },
+    { id: 'B3', name: 'Deep Time I', level: 'B', poly: R(18, 84.3, 77.1, 109.3),
+      area: 1440, ceil: '11′-6″', occ: 48, tech: 'Altered scale', cat: 'deeptime',
+      day: 'Altered scale', night: 'Altered scale' },
+    { id: 'B4', name: 'Deep Time II', level: 'B', poly: R(18, 0, 44.2, 84.3),
+      area: 1961, ceil: '11′-6″', occ: 66, tech: 'Altered scale', cat: 'deeptime',
+      day: 'Altered scale', night: 'Altered scale' },
+    { id: 'B5', name: 'Deep Time III', level: 'B', poly: R(-8.5, 0, 18, 84.3),
+      area: 2278, ceil: '11′-6″', occ: 76, tech: 'Fossil vault', cat: 'deeptime',
+      day: 'Fossil vault', night: 'Fossil vault' },
+    { id: 'B6', name: 'Microcosm', level: 'B', poly: R(-35, 0, -8.5, 84.3),
+      area: 1761, ceil: '11′-6″', occ: 59, tech: 'Cabinets', cat: 'gallery',
+      day: 'Cabinets of the very small', night: 'Cabinets' },
+    { id: 'B7', name: 'Microcosm II', level: 'B', poly: R(129.1, 0, 149.3, 84.3),
+      area: 1613, ceil: '11′-6″', occ: 54, tech: 'Quiet booths', cat: 'gallery',
+      day: 'Quiet booths', night: 'Quiet booths' },
+    { id: 'B8', name: 'Washrooms + MEP', level: 'B', poly: R(-35, -13.3, 202.3, 0),
+      area: 2071, ceil: '11′-6″', occ: 14, tech: 'WCs, MEP', verify: 'Vault depth, damp', cat: 'support',
+      day: 'WCs in the sidewalk vault', night: 'WCs' },
+    { id: 'B9', name: 'Back of house', level: 'B',
+      poly: [[149.3, 0], [202.3, 0], [216.5, 15.3], [216.5, 136.5], [-62, 136.5], [-62, -13.3], [-35, -13.3], [-35, 109.3], [149.3, 109.3]],
+      area: 22638, ceil: '11′-6″', occ: 76, tech: 'Servers, plant, stock', verify: 'Plant room, risers', cat: 'support',
+      day: 'Servers, plant, stock', night: 'Servers, plant, stock' }
+  ];
+
+  const totals = { groundNet: 20376, basementNet: 40148, groundGross: 21259, basementGross: 41386, occupants: 1343 };
+
+  return { levels, ground, facade, basement, grid, walls, columns, voids, shafts, entries, cats, zones, totals };
+})();

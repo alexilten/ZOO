@@ -1,0 +1,545 @@
+/* ------------------------------------------------------------------
+   The 256 Grant model: one three.js scene built from window.BLDG.
+   Used twice: pinned behind "The building" pages, and live in the
+   Explorer. Everything the UI can change lives in one state object,
+   so any page can tween the model to a pose.
+------------------------------------------------------------------- */
+import * as THREE from 'three';
+import { OrbitControls } from '../vendor/OrbitControls.js';
+
+const B = window.BLDG;
+const CX = 108, CY = 56;                       // plan centre, feet
+const W = (x, y, z = 0) => new THREE.Vector3(x - CX, z, -(y - CY));
+const D2R = Math.PI / 180;
+
+const THEMES = {
+  day: {
+    bg: '#ffffff', wall: '#f1f3f4', wallUp: '#ffffff', slab: '#ffffff', ctx: '#f5f7f8', poche: '#1d1d1f',
+    edge: '#1d1d1f', edgeA: .55, faint: '#b9c2c6', glass: '#3ea3c6', glassA: .14, zoneA: .42, zoneHi: .78,
+    hemi: ['#ffffff', '#dfe5e8', 2.4], sun: 1.5, upper: '#ffffff', upperEdge: '#9aa4a9', label: 'light'
+  },
+  night: {
+    bg: '#0e0d0c', wall: '#2b2723', wallUp: '#1a1816', slab: '#1d1b19', ctx: '#151413', poche: '#e9b787',
+    edge: '#e8d9c4', edgeA: .42, faint: '#5b534b', glass: '#7fd0ff', glassA: .16, zoneA: .55, zoneHi: .9,
+    hemi: ['#ffe2c2', '#2a2520', 1.4], sun: .7, upper: '#24211e', upperEdge: '#6d645a', label: 'dark'
+  }
+};
+
+export const DEFAULT = {
+  cutZ: 90, cutX: 117, cutY: 47.3, xOn: 0, yOn: 0, xFlip: 0, yFlip: 0,
+  explode: 0, upper: .9, azim: 42, elev: 30, zoom: 1, tx: 0, ty: 0, tz: 0
+};
+
+export function createModel(host, opts = {}) {
+  const S = { ...DEFAULT, ...(opts.state || {}) };
+  let mode = opts.mode || 'day', colorBy = 'program', T = THEMES[mode];
+  let offsetX = opts.offsetX || 0, labelsOn = !!opts.labels, levelOnly = 'all';
+  let hovered = null, selected = null, dirty = true, tw = null;
+  const listeners = { pick: [], hover: [], change: [] };
+  const emit = (k, v) => listeners[k].forEach(f => f(v));
+
+  /* renderer, camera, controls ------------------------------------ */
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: !!opts.capture });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.localClippingEnabled = true;
+  host.appendChild(renderer.domElement);
+  renderer.domElement.className = 'gl';
+
+  const scene = new THREE.Scene();
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -4000, 4000);
+  const controls = new OrbitControls(cam, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = .12;
+  controls.minZoom = .45; controls.maxZoom = 9; controls.zoomSpeed = 1.1;
+  controls.screenSpacePanning = true;
+  controls.enabled = opts.interactive !== false;
+  controls.enableZoom = opts.zoom !== false;
+  controls.addEventListener('change', () => { dirty = true; if (!tw) syncFromCamera(); });
+
+  const hemi = new THREE.HemisphereLight();
+  const sun = new THREE.DirectionalLight('#ffffff', 1);
+  sun.position.set(160, 260, 220);
+  scene.add(hemi, sun);
+
+  /* clipping: one z plane per level group (they explode apart), shared x/y planes */
+  const pX = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
+  const pY = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  const groups = {}, zPlanes = {};
+  for (const g of ['B', 'G', 'U']) {
+    groups[g] = new THREE.Group(); scene.add(groups[g]);
+    zPlanes[g] = new THREE.Plane(new THREE.Vector3(0, -1, 0), 999);
+  }
+  const planesFor = g => [zPlanes[g], pX, pY];
+
+  /* material registry so a theme change can recolour everything */
+  const mats = [];
+  function mat(g, kind, extra = {}) {
+    let m;
+    const { role, ...rest } = extra;
+    const base = { clippingPlanes: planesFor(g), ...rest };
+    if (kind === 'line') m = new THREE.LineBasicMaterial({ transparent: true, ...base });
+    else if (kind === 'basic') m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...base });
+    else m = new THREE.MeshLambertMaterial({ ...base });
+    m.userData.role = role || kind;
+    mats.push(m);
+    return m;
+  }
+  const M = {};
+  for (const g of ['B', 'G', 'U']) {
+    M[g] = {
+      wall: mat(g, 'lambert', { role: 'wall', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+      slab: mat(g, 'lambert', { role: 'slab', polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+      ctx:  mat(g, 'lambert', { role: 'ctx', transparent: true, opacity: .85 }),
+      poche: mat(g, 'basic', { role: 'poche', side: THREE.BackSide, transparent: false, depthWrite: true }),
+      edge: mat(g, 'line', { role: 'edge' }),
+      faint: mat(g, 'line', { role: 'faint' }),
+      glass: mat(g, 'basic', { role: 'glass', side: THREE.DoubleSide }),
+      glassEdge: mat(g, 'line', { role: 'glassEdge' }),
+      upper: mat(g, 'basic', { role: 'upper', side: THREE.DoubleSide }),
+      upperEdge: mat(g, 'line', { role: 'upperEdge' })
+    };
+  }
+
+  /* geometry helpers ---------------------------------------------- */
+  const shapeOf = (poly, holes = []) => {
+    const s = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x - CX, y - CY)));
+    holes.forEach(h => s.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x - CX, y - CY)))));
+    return s;
+  };
+  const flat = geo => { geo.rotateX(-Math.PI / 2); return geo; };   // plan (x,y) -> world (x, -z)
+
+  function solid(g, geo, m, { edges = true, poche = true, edgeMat } = {}) {
+    const mesh = new THREE.Mesh(geo, m);
+    groups[g].add(mesh);
+    if (poche) groups[g].add(new THREE.Mesh(geo, M[g].poche));
+    if (edges) groups[g].add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), edgeMat || M[g].edge));
+    return mesh;
+  }
+  function slab(g, poly, z0, z1, holes, m) {
+    const geo = flat(new THREE.ExtrudeGeometry(shapeOf(poly, holes), { depth: z1 - z0, bevelEnabled: false, curveSegments: 24 }));
+    geo.translate(0, z0, 0);
+    return solid(g, geo, m || M[g].slab);
+  }
+  function wall(g, a, b, z0, z1, t = 1, m, opt) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    if (len < .01) return;
+    const geo = new THREE.BoxGeometry(len + t * .5, z1 - z0, t);
+    geo.rotateY(Math.atan2(dy, dx));
+    const c = W((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (z0 + z1) / 2);
+    geo.translate(c.x, c.y, c.z);
+    return solid(g, geo, m || M[g].wall, opt);
+  }
+  function box(g, x0, y0, x1, y1, z0, z1, m, opt) {
+    const geo = new THREE.BoxGeometry(x1 - x0, z1 - z0, y1 - y0);
+    const c = W((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    geo.translate(c.x, c.y, c.z);
+    return solid(g, geo, m || M[g].wall, opt);
+  }
+  const ellipse = (cx, cy, rx, ry, n = 48) => Array.from({ length: n }, (_, i) => {
+    const a = i / n * Math.PI * 2; return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+  });
+
+  /* ---------------------------------------------------------------
+     Build
+  --------------------------------------------------------------- */
+  const V = B.voids, Lv = B.levels;
+  const clearingRect = [[V.clearing.x0, V.clearing.y0], [V.clearing.x1, V.clearing.y0], [V.clearing.x1, V.clearing.y1], [V.clearing.x0, V.clearing.y1]];
+  const stair2Rect = [[V.stair2.x0, V.stair2.y0], [V.stair2.x1, V.stair2.y0], [V.stair2.x1, V.stair2.y1], [V.stair2.x0, V.stair2.y1]];
+  const ovalPts = ellipse(V.oval.cx, V.oval.cy, V.oval.rx, V.oval.ry);
+  const holes = [clearingRect, stair2Rect, ovalPts];
+
+  // Basement: floor, perimeter, walls, columns
+  slab('B', B.basement, -16, -15);
+  B.basement.forEach((p, i) => wall('B', p, B.basement[(i + 1) % B.basement.length], -15, -1.5, 2));
+  B.walls.B.forEach(w => wall('B', [w[0], w[1]], [w[2], w[3]], -15, -3.5, .8));
+  B.columns.B.forEach(([x, y]) => box('B', x - 1.33, y - 1.33, x + 1.33, y + 1.33, -15, -1.5));
+  // ground slab (the basement's lid), with the three new openings; context lid beyond the footprint
+  slab('G', B.ground, -1.5, 0, holes);
+  slab('G', B.basement, -1.5, -.2, [B.ground], M.G.ctx);
+
+  // Ground: facade, partitions, columns, L2 structure
+  B.facade.forEach(f => {
+    if (f.t === 'solid') wall('G', f.a, f.b, 0, 21, 2);
+    else if (f.t === 'glass') {
+      wall('G', f.a, f.b, 0, 15.5, .25, M.G.glass, { poche: false, edgeMat: M.G.glassEdge });
+      wall('G', f.a, f.b, 15.5, 21, 2);
+    } else wall('G', f.a, f.b, 13, 21, 2);
+  });
+  B.walls.G.forEach(w => wall('G', [w[0], w[1]], [w[2], w[3]], 0, 14, .8));
+  B.columns.G.forEach(([x, y]) => box('G', x - 1.33, y - 1.33, x + 1.33, y + 1.33, 0, 19.5));
+  slab('G', B.ground, 19.5, 21);
+  B.shafts.forEach(s => { box('B', s.x0, s.y0, s.x1, s.y1, -15, 0); box('G', s.x0, s.y0, s.x1, s.y1, 0, 21); });
+
+  // Clearing rail (glass) and void volume
+  const C = V.clearing;
+  [[[C.x0, C.y0], [C.x1, C.y0]], [[C.x1, C.y0], [C.x1, C.y1]], [[C.x1, C.y1], [C.x0, C.y1]], [[C.x0, C.y1], [C.x0, C.y0]]]
+    .forEach(([a, b]) => wall('G', a, b, 0, 3.5, .2, M.G.glass, { poche: false, edgeMat: M.G.glassEdge }));
+  const voidGeo = new THREE.BoxGeometry(C.x1 - C.x0, C.z1 - C.z0, C.y1 - C.y0);
+  { const c = W((C.x0 + C.x1) / 2, (C.y0 + C.y1) / 2, (C.z0 + C.z1) / 2); voidGeo.translate(c.x, c.y, c.z); }
+  const voidMat = mat('G', 'basic', { role: 'void', side: THREE.DoubleSide });
+  groups.G.add(new THREE.Mesh(voidGeo, voidMat));
+  groups.G.add(new THREE.LineSegments(new THREE.EdgesGeometry(voidGeo), M.G.glassEdge));
+
+  // Oval stair: balustrade ring and a helical flight to the basement
+  const ring = ellipse(V.oval.cx, V.oval.cy, V.oval.rx, V.oval.ry, 40);
+  ring.forEach((p, i) => { if (i > 3 && i < 37) wall('G', p, ring[(i + 1) % ring.length], 0, 3.5, .35, M.G.wall, { edges: false }); });
+  for (let i = 0; i < 22; i++) {
+    const a0 = (-60 - i * 14) * D2R, z = -1.5 - i * (13.5 / 22);
+    const r0 = .45, r1 = .98, cx = V.oval.cx, cy = V.oval.cy;
+    const pts = [[r0, a0], [r1, a0], [r1, a0 - 15 * D2R], [r0, a0 - 15 * D2R]]
+      .map(([r, a]) => [cx + V.oval.rx * r * Math.cos(a), cy + V.oval.ry * r * Math.sin(a)]);
+    const geo = flat(new THREE.ExtrudeGeometry(shapeOf(pts), { depth: .6, bevelEnabled: false }));
+    geo.translate(0, z, 0);
+    solid('B', geo, M.B.wall, { poche: false });
+  }
+  // Stair 2: straight flight east to west
+  for (let i = 0; i < 18; i++) {
+    const x1 = V.stair2.x1 - i * ((V.stair2.x1 - V.stair2.x0) / 18);
+    box('B', x1 - 1.25, V.stair2.y0, x1, V.stair2.y1, -1.5 - (i + 1) * .75, -1.5 - i * .75 - .1, M.B.wall, { poche: false });
+  }
+  // Rotunda vault: a shallow dome over the oval
+  const dome = new THREE.SphereGeometry(1, 48, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  dome.scale(16.5, 7.5, 16.5);
+  { const c = W(V.oval.cx, V.oval.cy, 12); dome.translate(c.x, c.y, c.z); }
+  groups.G.add(new THREE.Mesh(dome, M.G.glass));
+  groups.G.add(new THREE.LineSegments(new THREE.EdgesGeometry(dome, 8), M.G.glassEdge));
+
+  // Upper floors: the White House above, a ghost the visitor never enters
+  const upperZs = [Lv.L3.ff, Lv.L4.ff, Lv.L5.ff, Lv.R.ff];
+  upperZs.forEach(z => {
+    const geo = flat(new THREE.ExtrudeGeometry(shapeOf(B.ground), { depth: 1.2, bevelEnabled: false, curveSegments: 24 }));
+    geo.translate(0, z - 1.2, 0);
+    groups.U.add(new THREE.Mesh(geo, M.U.upper));
+    groups.U.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), M.U.upperEdge));
+  });
+  {
+    const skin = flat(new THREE.ExtrudeGeometry(shapeOf(B.ground), { depth: 64, bevelEnabled: false, curveSegments: 24 }));
+    skin.translate(0, 21, 0);
+    groups.U.add(new THREE.Mesh(skin, M.U.upper));
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(skin, 25), M.U.upperEdge); groups.U.add(e);
+    // window bays on the two street faces
+    const pts = [];
+    const bay = (a, b, n) => { for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+      const p0 = W(x, y, 21), p1 = W(x, y, 85); pts.push(p0, p1); } };
+    bay([0, 0], [189, 0], 18); bay([216, 27], [216, 111.3], 9);
+    [27, 32, 47, 52, 62, 67, 77, 82].forEach(z => {
+      const a = W(0, 0, z), b = W(189, 0, z), c = W(216, 27, z), d = W(216, 111.3, z);
+      pts.push(a, b, c, d);
+    });
+    groups.U.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), M.U.upperEdge));
+    B.shafts.forEach(s => box('U', s.x0, s.y0, s.x1, s.y1, 21, 85, M.U.upper, { poche: false, edgeMat: M.U.upperEdge }));
+  }
+
+  /* zones: coloured floor tiles you can hover and click */
+  const zoneMesh = new Map();
+  const zoneByMesh = new Map();
+  B.zones.forEach(z => {
+    const g = z.level;
+    const ff = Lv[g].ff;
+    const hs = z.id === 'G8' ? [] : z.level === 'G' ? holes.filter(h => h !== clearingRect) : [];
+    const geo = flat(new THREE.ShapeGeometry(shapeOf(z.poly, hs.filter(h => inside(h[0], z.poly))), 24));
+    geo.translate(0, ff + .08, 0);
+    const m = mat(g, 'basic', { role: 'zone', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.renderOrder = 2;
+    const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(z.poly.map(([x, y]) => W(x, y, ff + .12))),
+      mat(g, 'line', { role: 'zoneLine' }));
+    groups[g].add(mesh, outline);
+    const c = centroid(z.poly);
+    const rec = { z, mesh, outline, c, g, ff };
+    zoneMesh.set(z.id, rec); zoneByMesh.set(mesh, rec);
+  });
+
+  /* section plane indicators */
+  const indMat = new THREE.MeshBasicMaterial({ color: '#ef5a2f', transparent: true, opacity: .035, side: THREE.DoubleSide, depthWrite: false });
+  const indLine = new THREE.LineBasicMaterial({ color: '#ef5a2f', transparent: true, opacity: .9 });
+  const mkInd = (w, h) => {
+    const g = new THREE.Group();
+    const geo = new THREE.PlaneGeometry(w, h);
+    g.add(new THREE.Mesh(geo, indMat), new THREE.LineSegments(new THREE.EdgesGeometry(geo), indLine));
+    scene.add(g); return g;
+  };
+  const indX = mkInd(170, 105); indX.rotation.y = Math.PI / 2;      // plane of constant x
+  const indY = mkInd(300, 105);                                      // plane of constant y
+
+  /* labels layer (HTML, so type stays crisp) */
+  const layer = document.createElement('div');
+  layer.className = 'mlabels';
+  host.appendChild(layer);
+  const labels = [];
+  B.zones.forEach(z => {
+    const r = zoneMesh.get(z.id);
+    const el = document.createElement('div');
+    el.className = 'mlbl';
+    el.innerHTML = `<b>${z.name}</b><span>${z.id} · ${z.area.toLocaleString()} sf</span>`;
+    el.addEventListener('click', () => select(z.id, true));
+    layer.appendChild(el);
+    labels.push({ el, kind: 'zone', id: z.id, g: z.level, p: [r.c[0], r.c[1], r.ff + 1] });
+  });
+  B.entries.forEach(e => {
+    const el = document.createElement('div'); el.className = 'mlbl entry'; el.innerHTML = `<i></i><b>${e.id}</b><span>${e.name}</span>`;
+    layer.appendChild(el); labels.push({ el, kind: 'entry', g: 'G', p: [e.at[0], e.at[1], 1] });
+  });
+  [['Sutter Street', 100, -26, 0], ['Grant Avenue', 238, 56, 0]].forEach(([t, x, y, z]) => {
+    const el = document.createElement('div'); el.className = 'mlbl street'; el.textContent = t;
+    layer.appendChild(el); labels.push({ el, kind: 'street', g: 'G', p: [x, y, z] });
+  });
+  const levelTags = [['Basement', -15, 'B'], ['Ground', 0, 'G'], ['Level 2 to roof', 21, 'U']].map(([t, z, g]) => {
+    const el = document.createElement('div'); el.className = 'mlbl level'; el.innerHTML = `<b>${t}</b>`;
+    layer.appendChild(el); const L = { el, kind: 'level', g, p: [-70, 0, z + (g === 'U' ? 30 : 6)] }; labels.push(L); return L;
+  });
+
+  /* ---------------------------------------------------------------
+     State application
+  --------------------------------------------------------------- */
+  const OFF = () => ({ B: -S.explode * 34, G: 0, U: S.explode * 46 });
+  function apply() {
+    const off = OFF();
+    for (const g of ['B', 'G', 'U']) {
+      groups[g].position.y = off[g];
+      zPlanes[g].constant = S.cutZ + off[g] + (g === 'U' ? 0 : 0);
+    }
+    const xC = S.cutX - CX, yC = -(S.cutY - CY);
+    pX.normal.set(S.xFlip ? 1 : -1, 0, 0); pX.constant = S.xOn > .5 ? (S.xFlip ? -xC : xC) : 9999;
+    pY.normal.set(0, 0, S.yFlip ? 1 : -1); pY.constant = S.yOn > .5 ? (S.yFlip ? -yC : yC) : 9999;
+    // keep the west part for B-B (looking west) and the north part for A-A (looking north); flip swaps
+    indX.visible = S.xOn > .5; indX.position.set(xC, 20 + (off.U + off.B) / 2, 0);
+    indY.visible = S.yOn > .5; indY.position.set(0, 20 + (off.U + off.B) / 2, yC);
+    // seen square-on, a section plane is just a veil: hide it
+    const az = S.azim * D2R, el = S.elev * D2R;
+    const dx = Math.abs(Math.sin(az) * Math.cos(el)), dz = Math.abs(Math.cos(az) * Math.cos(el));
+    indX.visible = indX.visible && dx < .9; indY.visible = indY.visible && dz < .9;
+    const ua = Math.max(0, Math.min(1, S.upper));
+    groups.U.visible = ua > .01 && levelOnly === 'all';
+    M.U.upper.opacity = ua * (mode === 'day' ? .55 : .7);
+    M.U.upperEdge.opacity = ua * .55;
+    groups.G.visible = levelOnly !== 'B';
+    groups.B.visible = levelOnly !== 'G' || true;
+    if (levelOnly === 'G') groups.B.visible = false;
+    placeCamera();
+    dirty = true;
+  }
+
+  function placeCamera() {
+    const target = new THREE.Vector3(S.tx, S.ty, S.tz);
+    const el = Math.max(-89.9, Math.min(89.9, S.elev)) * D2R, az = S.azim * D2R;
+    const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    cam.position.copy(target).addScaledVector(dir, 900);
+    cam.up.set(0, 1, 0);
+    if (S.elev > 89) cam.up.set(-Math.sin(az), 0, -Math.cos(az));
+    cam.zoom = S.zoom;
+    controls.target.copy(target);
+    cam.lookAt(target);
+    cam.updateProjectionMatrix();
+  }
+  function syncFromCamera() {
+    const d = cam.position.clone().sub(controls.target);
+    S.elev = Math.asin(Math.max(-1, Math.min(1, d.y / d.length()))) / D2R;
+    S.azim = Math.atan2(d.x, d.z) / D2R;
+    S.zoom = cam.zoom; S.tx = controls.target.x; S.ty = controls.target.y; S.tz = controls.target.z;
+    emit('change', S);
+  }
+
+  function resize() {
+    const w = host.clientWidth || 1, h = host.clientHeight || 1;
+    renderer.setSize(w, h, false);
+    renderer.domElement.style.width = w + 'px'; renderer.domElement.style.height = h + 'px';
+    const fh = opts.frame || 230, fw = fh * w / h;
+    cam.left = -fw / 2 - offsetX * fw; cam.right = fw / 2 - offsetX * fw;
+    cam.top = fh / 2; cam.bottom = -fh / 2;
+    cam.updateProjectionMatrix();
+    dirty = true;
+  }
+
+  /* themes and colouring ------------------------------------------ */
+  const ramp = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
+  const ceilFt = s => /void/.test(s) ? 34.5 : /22/.test(s) ? 22.5 : /11/.test(s) ? 11.5 : 14;
+  function zoneColor(z) {
+    if (colorBy === 'occupancy') {
+      const d = z.occ / z.area * 1000;           // people per 1,000 sf
+      return ramp(mode === 'day' ? '#f3e6df' : '#3a2a22', '#ef5a2f', d / 60);
+    }
+    if (colorBy === 'ceiling') return ramp(mode === 'day' ? '#e6f1f5' : '#1d2a30', '#2b6e9c', (ceilFt(z.ceil) - 10) / 24);
+    const cat = mode === 'night' && z.nightCat ? z.nightCat : z.cat;
+    return new THREE.Color(B.cats[cat].color);
+  }
+  function paint() {
+    T = THEMES[mode];
+    scene.background = new THREE.Color(T.bg);
+    hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2];
+    sun.intensity = T.sun;
+    mats.forEach(m => {
+      const r = m.userData.role;
+      if (r === 'wall') m.color.set(T.wall);
+      else if (r === 'slab') m.color.set(T.slab);
+      else if (r === 'ctx') m.color.set(T.ctx);
+      else if (r === 'poche') m.color.set(T.poche);
+      else if (r === 'edge') { m.color.set(T.edge); m.opacity = T.edgeA; }
+      else if (r === 'faint') { m.color.set(T.faint); m.opacity = .8; }
+      else if (r === 'glass') { m.color.set(T.glass); m.opacity = T.glassA; }
+      else if (r === 'glassEdge') { m.color.set(T.glass); m.opacity = .55; }
+      else if (r === 'void') { m.color.set(T.glass); m.opacity = mode === 'day' ? .07 : .14; }
+      else if (r === 'upper') m.color.set(T.upper);
+      else if (r === 'upperEdge') m.color.set(T.upperEdge);
+    });
+    zoneMesh.forEach(r => {
+      const col = zoneColor(r.z);
+      const on = r === selected || r === hovered;
+      r.mesh.material.color.copy(col);
+      r.mesh.material.opacity = on ? T.zoneHi : (selected ? T.zoneA * .55 : T.zoneA);
+      r.outline.material.color.copy(r === selected ? new THREE.Color(mode === 'day' ? '#1d1d1f' : '#ffffff') : col);
+      r.outline.material.opacity = r === selected ? 1 : .7;
+    });
+    host.dataset.theme = T.label;
+    apply();
+  }
+
+  /* picking ------------------------------------------------------- */
+  const ray = new THREE.Raycaster();
+  const occluders = [];
+  scene.traverse(o => { if (o.isMesh && !zoneByMesh.has(o) && (o.material.userData.role === 'slab' || o.material.userData.role === 'wall')) occluders.push(o); });
+  const zoneMeshes = [...zoneByMesh.keys()];
+  const kept = p => {
+    const off = OFF();
+    for (const g of ['B', 'G', 'U']) { /* z plane checked per hit object */ }
+    if (pX.distanceToPoint(p) < 0 || pY.distanceToPoint(p) < 0) return false;
+    return true;
+  };
+  function pickAt(cx, cy) {
+    const r = renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(v, cam);
+    const hits = ray.intersectObjects([...zoneMeshes, ...occluders], false);
+    for (const h of hits) {
+      if (!h.object.visible || !h.object.parent.visible) continue;
+      const g = Object.keys(groups).find(k => groups[k] === h.object.parent);
+      if (zPlanes[g] && zPlanes[g].distanceToPoint(h.point) < 0) continue;
+      if (!kept(h.point)) continue;
+      if (h.object.material.userData.role === 'ctx') continue;
+      return zoneByMesh.get(h.object) || null;
+    }
+    return null;
+  }
+  function hover(rec) {
+    if (rec === hovered) return;
+    hovered = rec; paint(); emit('hover', rec ? rec.z : null);
+    renderer.domElement.style.cursor = rec ? 'pointer' : '';
+  }
+  function select(id, fromUI) {
+    const rec = id ? zoneMesh.get(id) : null;
+    selected = rec || null; paint(); emit('pick', selected ? selected.z : null);
+  }
+  if (opts.interactive !== false) {
+    let down = null;
+    renderer.domElement.addEventListener('pointermove', e => { if (e.buttons) return; hover(pickAt(e.clientX, e.clientY)); });
+    renderer.domElement.addEventListener('pointerleave', () => hover(null));
+    renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+      const rec = pickAt(e.clientX, e.clientY);
+      select(rec ? rec.z.id : null);
+    });
+  }
+
+  /* labels -------------------------------------------------------- */
+  const tmp = new THREE.Vector3();
+  function placeLabels() {
+    const w = host.clientWidth, h = host.clientHeight, off = OFF();
+    labels.forEach(L => {
+      let show = false;
+      if (L.kind === 'zone') {
+        const r = zoneMesh.get(L.id);
+        const top = L.g === 'G' ? S.cutZ > 0 : (S.cutZ < 0 || S.explode > .3);
+        show = (labelsOn || r === selected || r === hovered) && groups[L.g].visible && L.p[2] < S.cutZ && (top || r === selected || r === hovered);
+        L.el.classList.toggle('sel', r === selected);
+      } else if (L.kind === 'entry') show = labelsOn && groups.G.visible && S.cutZ > 0;
+      else if (L.kind === 'street') show = opts.streets !== false && S.elev > 12;
+      else if (L.kind === 'level') show = S.explode > .35 && groups[L.g].visible && (L.g !== 'U' || S.upper > .05);
+      if (show) {
+        tmp.copy(W(L.p[0], L.p[1], L.p[2])); tmp.y += off[L.g] || 0;
+        if (L.kind !== 'street' && L.kind !== 'level' && (pX.distanceToPoint(tmp) < 0 || pY.distanceToPoint(tmp) < 0)) show = false;
+        tmp.project(cam);
+        if (Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05) show = false;
+        L.el.style.transform = `translate(${(tmp.x + 1) / 2 * w}px, ${(1 - tmp.y) / 2 * h}px)`;
+      }
+      L.el.classList.toggle('on', show);
+    });
+  }
+
+  /* tweening ------------------------------------------------------ */
+  const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  function to(target, ms = 1100) {
+    const from = { ...S }, keys = Object.keys(target).filter(k => k in S);
+    if (target.azim != null) { let d = target.azim - from.azim; d = ((d + 540) % 360) - 180; target = { ...target, azim: from.azim + d }; }
+    if (ms <= 0) { keys.forEach(k => S[k] = target[k]); apply(); emit('change', S); return; }
+    tw = { from, target, keys, t0: performance.now(), ms };
+  }
+  function step(now) {
+    if (tw) {
+      const t = Math.min(1, (now - tw.t0) / tw.ms), e = ease(t);
+      tw.keys.forEach(k => S[k] = tw.from[k] + (tw.target[k] - tw.from[k]) * e);
+      apply();
+      if (t >= 1) { tw = null; emit('change', S); }
+    }
+  }
+
+  /* loop ---------------------------------------------------------- */
+  let running = true, raf = 0;
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    if (!running) return;
+    step(now);
+    if (controls.enabled) controls.update();
+    if (dirty) { renderer.render(scene, cam); placeLabels(); dirty = false; }
+  }
+  new ResizeObserver(resize).observe(host);
+  resize(); paint();
+  raf = requestAnimationFrame(frame);
+
+  return {
+    state: S, three: { renderer, scene, cam, controls },
+    set(p) { Object.assign(S, p); apply(); emit('change', S); },
+    to, select, hover: id => hover(id ? zoneMesh.get(id) : null),
+    setMode(m) { mode = m; paint(); },
+    get mode() { return mode; },
+    setColorBy(c) { colorBy = c; paint(); },
+    setLabels(on) { labelsOn = on; dirty = true; },
+    setLevelOnly(l) { levelOnly = l; apply(); },
+    setOffset(x) { offsetX = x; resize(); },
+    pause(p) { running = !p; if (!p) dirty = true; },
+    render() { step(performance.now()); renderer.render(scene, cam); placeLabels(); },
+    zoneColor: z => '#' + zoneColor(z).getHexString(),
+    focus(id, ms = 1000, extra = {}) {
+      const r = zoneMesh.get(id); if (!r) return;
+      const p = W(r.c[0], r.c[1], r.ff);
+      const ex = extra.explode ?? S.explode, off = { B: -ex * 34, G: 0, U: ex * 46 };
+      to({ tx: p.x, ty: p.y + off[r.g], tz: p.z, zoom: Math.max(S.zoom, 1.7), ...extra }, ms);
+    },
+    on(k, f) { listeners[k].push(f); },
+    resize
+  };
+}
+
+/* geometry utilities */
+function centroid(poly) {
+  let a = 0, x = 0, y = 0;
+  poly.forEach(([x0, y0], i) => {
+    const [x1, y1] = poly[(i + 1) % poly.length], f = x0 * y1 - x1 * y0;
+    a += f; x += (x0 + x1) * f; y += (y0 + y1) * f;
+  });
+  a /= 2; return [x / (6 * a), y / (6 * a)];
+}
+function inside([px, py], poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+export const VIEWS = {
+  axon:    { azim: 42, elev: 30, zoom: 1, tx: 0, ty: 0, tz: 0 },
+  plan:    { azim: 0, elev: 89.95, zoom: 1.05, tx: 0, ty: 0, tz: 0 },
+  section: { azim: 0, elev: 0, zoom: 1.45, tx: 0, ty: 22, tz: 0 },
+  long:    { azim: 90, elev: 0, zoom: 1.6, tx: 0, ty: 22, tz: 0 }
+};

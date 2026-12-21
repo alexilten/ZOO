@@ -1,0 +1,349 @@
+/* ------------------------------------------------------------------
+   The Explorer: the live dashboard around the model.
+   mountExplorer(root, { embedded }) builds the whole UI into root.
+   embedded = inside the page deck: a plain wheel turns the page,
+   a pinch (ctrl + wheel) zooms the model.
+------------------------------------------------------------------- */
+import { createModel, VIEWS } from './model.js';
+
+const B = window.BLDG;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const ft = v => { const s = v < 0 ? '−' : '+'; v = Math.abs(v); const f = Math.floor(v), i = Math.round((v - f) * 12); return `${s}${f}′-${i}″`; };
+const hour = h => { const H = Math.floor(h) % 24, m = Math.round((h % 1) * 60); const ap = H >= 12 ? 'pm' : 'am'; const h12 = ((H + 11) % 12) + 1; return `${h12}:${String(m).padStart(2, '0')} ${H === 0 && h >= 24 ? 'am' : ap}`; };
+
+const PRESETS = [
+  { k: 'roof', t: 'Roof', z: 90 },
+  { k: 'l2', t: 'Level 2', z: 20.5 },
+  { k: 'ground', t: 'Ground', z: 7 },
+  { k: 'basement', t: 'Basement', z: -8 }
+];
+
+export function mountExplorer(root, opts = {}) {
+  const embedded = !!opts.embedded;
+  root.classList.add('xp');
+  if (embedded) root.classList.add('xp-embedded');
+  root.innerHTML = `
+    <div class="xp-canvas"></div>
+    <header class="xp-top">
+      <div class="xp-brand"><span class="caps">NUZOO</span><b>256 Grant</b><span class="caps xp-live">Explorer</span></div>
+      <div class="seg xp-views" role="tablist">
+        <button data-view="axon" class="on">Axon</button><button data-view="plan">Plan</button>
+        <button data-view="section">Section A-A</button><button data-view="long">Section B-B</button>
+      </div>
+      <div class="xp-time">
+        <div class="seg xp-mode"><button data-mode="day" class="on">Day</button><button data-mode="night">After Dark</button></div>
+        <label class="xp-clock"><input type="range" min="9" max="24" step=".25" value="13" aria-label="Time of day"><span>1:00 pm</span></label>
+      </div>
+    </header>
+
+    <aside class="xp-panel">
+      <section class="xp-stats">
+        <div><dt data-s="area">0</dt><dd>Net sf in view</dd></div>
+        <div><dt data-s="occ">0</dt><dd>Occupants</dd></div>
+        <div><dt data-s="rooms">0</dt><dd>Rooms</dd></div>
+        <div><dt data-s="enc">0</dt><dd>Encounters</dd></div>
+      </section>
+
+      <section>
+        <h4 class="caps">Cut</h4>
+        <div class="ctl">
+          <div class="row"><span>Level cut</span><output data-o="cutZ"></output></div>
+          <input type="range" data-k="cutZ" min="-15" max="90" step=".5">
+          <div class="chips">${PRESETS.map(p => `<button data-preset="${p.k}">${p.t}</button>`).join('')}</div>
+        </div>
+        <div class="ctl">
+          <div class="row"><label class="tog"><input type="checkbox" data-k="yOn"><i></i>Section A-A <small>east–west</small></label><output data-o="cutY"></output></div>
+          <input type="range" data-k="cutY" min="2" max="110" step=".25">
+          <div class="row sub"><span>Looking</span><button class="mini" data-flip="yFlip">north</button></div>
+        </div>
+        <div class="ctl">
+          <div class="row"><label class="tog"><input type="checkbox" data-k="xOn"><i></i>Section B-B <small>north–south</small></label><output data-o="cutX"></output></div>
+          <input type="range" data-k="cutX" min="2" max="214" step=".25">
+          <div class="row sub"><span>Looking</span><button class="mini" data-flip="xFlip">west</button></div>
+        </div>
+        <div class="ctl two">
+          <div><div class="row"><span>Explode</span><output data-o="explode"></output></div><input type="range" data-k="explode" min="0" max="1" step=".01"></div>
+          <div><div class="row"><span>Floors above</span><output data-o="upper"></output></div><input type="range" data-k="upper" min="0" max="1" step=".01"></div>
+        </div>
+      </section>
+
+      <section>
+        <h4 class="caps">Key plan <small data-kp-level>Ground</small></h4>
+        <svg class="xp-key" viewBox="-70 -22 300 166" preserveAspectRatio="xMidYMid meet"></svg>
+        <p class="hint">Drag the red lines to move the cuts. Click a room to open it.</p>
+      </section>
+
+      <section>
+        <div class="row h"><h4 class="caps">Colour by</h4>
+          <div class="seg small xp-color"><button data-color="program" class="on">Programme</button><button data-color="occupancy">Density</button><button data-color="ceiling">Ceiling</button></div></div>
+        <ul class="xp-legend"></ul>
+      </section>
+
+      <section>
+        <div class="row h"><h4 class="caps">Rooms</h4><label class="tog small"><input type="checkbox" data-labels><i></i>Labels</label></div>
+        <div class="xp-rooms"></div>
+      </section>
+    </aside>
+
+    <article class="xp-card" hidden></article>
+    <div class="xp-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view">⤢</button></div>
+    <div class="xp-foot caps">Traced from SD set Dec 2026 · all dims ± · field verify</div>
+    <div class="xp-lightbox" hidden></div>`;
+
+  const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
+  const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 } });
+  const S = model.state;
+  if (embedded) {
+    model.three.renderer.domElement.addEventListener('wheel', e => {
+      if (!e.ctrlKey) return;                  // plain wheel bubbles up to the deck
+      e.preventDefault(); e.stopPropagation();
+      model.set({ zoom: Math.max(.45, Math.min(9, S.zoom * Math.exp(-e.deltaY * .01))) });
+    }, { passive: false });
+  }
+
+  /* ---------- controls ---------- */
+  const outFmt = {
+    cutZ: v => v >= 85 ? 'Roof' : ft(v), cutY: v => `${ft(v).slice(1)} N`, cutX: v => `${ft(v).slice(1)} E`,
+    explode: v => Math.round(v * 100) + '%', upper: v => Math.round(v * 100) + '%'
+  };
+  function syncControls() {
+    $$('input[type=range][data-k]').forEach(i => { if (document.activeElement !== i) i.value = S[i.dataset.k]; });
+    $$('input[type=checkbox][data-k]').forEach(i => i.checked = S[i.dataset.k] > .5);
+    $$('output[data-o]').forEach(o => o.textContent = outFmt[o.dataset.o](S[o.dataset.o]));
+    $('[data-flip=yFlip]').textContent = S.yFlip ? 'south' : 'north';
+    $('[data-flip=xFlip]').textContent = S.xFlip ? 'east' : 'west';
+    $$('[data-preset]').forEach(b => b.classList.toggle('on', Math.abs(PRESETS.find(p => p.k === b.dataset.preset).z - S.cutZ) < .6));
+    drawKeyCuts(); stats();
+  }
+  $$('input[type=range][data-k]').forEach(i => i.addEventListener('input', () => {
+    const k = i.dataset.k, v = +i.value, p = { [k]: v };
+    if (k === 'cutY') p.yOn = 1;
+    if (k === 'cutX') p.xOn = 1;
+    model.set(p); syncControls();
+  }));
+  $$('input[type=checkbox][data-k]').forEach(i => i.addEventListener('change', () => { model.set({ [i.dataset.k]: i.checked ? 1 : 0 }); syncControls(); }));
+  $$('[data-flip]').forEach(b => b.addEventListener('click', () => { model.set({ [b.dataset.flip]: S[b.dataset.flip] ? 0 : 1 }); syncControls(); }));
+  $$('[data-preset]').forEach(b => b.addEventListener('click', () => {
+    const p = PRESETS.find(p => p.k === b.dataset.preset);
+    model.to({ cutZ: p.z, upper: p.z > 80 ? .9 : 0 }, 800); keyLevel(p.z < 0 ? 'B' : 'G');
+  }));
+
+  /* views */
+  function view(name) {
+    $$('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === name));
+    const v = { ...VIEWS[name] };
+    if (name === 'plan') Object.assign(v, { cutZ: S.cutZ > 20 ? 7 : S.cutZ, upper: 0, explode: 0, xOn: 0, yOn: 0 });
+    if (name === 'section') Object.assign(v, { yOn: 1, xOn: 0, yFlip: 0, cutZ: 90, explode: 0, upper: Math.max(S.upper, .6) });
+    if (name === 'long') Object.assign(v, { xOn: 1, yOn: 0, xFlip: 0, cutZ: 90, explode: 0, upper: Math.max(S.upper, .6) });
+    if (name === 'axon') Object.assign(v, { xOn: 0, yOn: 0 });
+    ['xOn', 'yOn', 'xFlip', 'yFlip'].forEach(k => { if (k in v) { model.set({ [k]: v[k] }); delete v[k]; } });
+    model.to(v, 1100);
+    if (v.cutZ != null) keyLevel(v.cutZ < 0 ? 'B' : 'G');
+  }
+  $$('[data-view]').forEach(b => b.addEventListener('click', () => view(b.dataset.view)));
+
+  /* zoom buttons */
+  $$('[data-z]').forEach(b => b.addEventListener('click', () => {
+    const z = b.dataset.z;
+    if (z === 'fit') model.to({ zoom: 1, tx: 0, ty: S.elev < 5 ? 25 : 0, tz: 0 }, 700);
+    else model.to({ zoom: Math.max(.45, Math.min(9, S.zoom * (z === 'in' ? 1.35 : 1 / 1.35))) }, 350);
+  }));
+
+  /* day / after dark */
+  const clock = $('.xp-clock input'), clockOut = $('.xp-clock span');
+  function setMode(m, fromClock) {
+    model.setMode(m);
+    root.dataset.mode = m;
+    $$('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+    if (!fromClock) { clock.value = m === 'day' ? 13 : 20.5; clockOut.textContent = hour(+clock.value); }
+    legend(); rooms(); if (current) card(current);
+    opts.onMode && opts.onMode(m);
+  }
+  $$('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  clock.addEventListener('input', () => {
+    const h = +clock.value; clockOut.textContent = hour(h);
+    const m = h >= 18 ? 'night' : 'day';
+    if (m !== model.mode) setMode(m, true);
+  });
+
+  /* colour by */
+  let colorBy = 'program';
+  $$('[data-color]').forEach(b => b.addEventListener('click', () => {
+    colorBy = b.dataset.color; model.setColorBy(colorBy);
+    $$('[data-color]').forEach(x => x.classList.toggle('on', x === b)); legend(); rooms(); keyZones();
+  }));
+  function legend() {
+    const ul = $('.xp-legend');
+    if (colorBy === 'program') {
+      const used = new Set(B.zones.map(z => model.mode === 'night' && z.nightCat ? z.nightCat : z.cat));
+      ul.className = 'xp-legend';
+      ul.innerHTML = Object.entries(B.cats).filter(([k]) => used.has(k)).map(([k, c]) =>
+        `<li><i style="background:${c.color}"></i>${esc(c.name)}</li>`).join('');
+    } else {
+      const [a, b, lo, hi] = colorBy === 'occupancy' ? ['var(--ramp-lo-o)', '#ef5a2f', 'Sparse', '60 per 1,000 sf'] : ['var(--ramp-lo-c)', '#2b6e9c', '10 ft', '34 ft 6 in'];
+      ul.className = 'xp-legend ramp';
+      ul.innerHTML = `<li class="bar" style="background:linear-gradient(90deg, ${a}, ${b})"></li><li class="ends"><span>${lo}</span><span>${hi}</span></li>`;
+    }
+  }
+
+  /* labels */
+  $('[data-labels]').addEventListener('change', e => model.setLabels(e.target.checked));
+
+  /* rooms list */
+  function rooms() {
+    const box = $('.xp-rooms');
+    box.innerHTML = ['G', 'B'].map(L => `
+      <div class="grp caps">${L === 'G' ? 'Ground' : 'Basement'}</div>
+      ${B.zones.filter(z => z.level === L).map(z => `
+        <button class="room${current && current.id === z.id ? ' on' : ''}" data-room="${z.id}">
+          <i style="background:${model.zoneColor(z)}"></i><span class="id">${z.id}</span><span class="nm">${esc(z.name)}</span><span class="ar">${fmt(z.area)}</span>
+        </button>`).join('')}`).join('');
+  }
+  root.addEventListener('click', e => {
+    const r = e.target.closest('[data-room]'); if (!r) return;
+    openRoom(r.dataset.room, true);
+  });
+  root.addEventListener('pointerover', e => { const r = e.target.closest('[data-room]'); if (r) model.hover(r.dataset.room); });
+  root.addEventListener('pointerout', e => { const r = e.target.closest('[data-room]'); if (r) model.hover(null); });
+
+  function openRoom(id, fly) {
+    const z = B.zones.find(z => z.id === id); if (!z) return;
+    // make sure the room can be seen: cut to its level
+    const need = z.level === 'B' ? -8 : 7, extra = {};
+    if ((z.level === 'B' && S.cutZ > -1) || (z.level === 'G' && (S.cutZ > 14 || S.cutZ < 0))) Object.assign(extra, { cutZ: need, upper: 0 });
+    keyLevel(z.level);
+    model.select(id);
+    if (fly) model.focus(id, 1000, extra); else if (extra.cutZ != null) model.to(extra, 700);
+  }
+
+  /* selection card */
+  let current = null;
+  model.on('pick', z => { current = z; card(z); rooms(); keyZones(); });
+  function card(z) {
+    const el = $('.xp-card');
+    if (!z) { el.hidden = true; return; }
+    const night = model.mode === 'night';
+    const media = [
+      ...(z.r3 ? [{ t: 'img', src: z.r3, cap: 'Round 3 view' }] : []),
+      ...(z.refs || []).map(src => ({ t: 'img', src, cap: 'Reference' })),
+      ...(z.motion || []).map(n => ({ t: 'vid', src: `media/motion/${n}.mp4`, poster: `media/motion/${n}.jpg`, cap: 'Motion' }))
+    ];
+    const base = opts.base || '';
+    el.hidden = false;
+    el.innerHTML = `
+      <button class="x" aria-label="Close">×</button>
+      <div class="caps k"><i style="background:${model.zoneColor(z)}"></i>${z.id} · ${z.level === 'G' ? 'Ground' : 'Basement'} · ${esc(B.cats[night && z.nightCat ? z.nightCat : z.cat].name)}</div>
+      <h3>${esc(z.name)}</h3>
+      <dl class="m">
+        <div><dt>${fmt(z.area)}</dt><dd>Net sf</dd></div>
+        <div><dt>${esc(z.ceil)}</dt><dd>Ceiling</dd></div>
+        <div><dt>${z.occ || '–'}</dt><dd>Occupants</dd></div>
+      </dl>
+      <div class="use ${night ? '' : 'now'}"><span class="caps">Day · 9–6</span><p>${esc(z.day)}</p></div>
+      <div class="use ${night ? 'now' : ''}"><span class="caps">After Dark · 6–12</span><p>${esc(z.night)}</p></div>
+      ${z.tech ? `<p class="tech"><span class="caps">Encounter / tech</span>${esc(z.tech)}</p>` : ''}
+      ${z.verify ? `<p class="verify"><span class="caps">Field verify</span>${esc(z.verify)}</p>` : ''}
+      ${media.length ? `<div class="strip">${media.map((m, i) => `<button data-media="${i}" title="${m.cap}">${m.t === 'img'
+        ? `<img src="${base}${m.src}" alt="" loading="lazy">` : `<img src="${base}${m.poster}" alt=""><span class="play">▶</span>`}</button>`).join('')}</div>` : ''}`;
+    el.querySelector('.x').onclick = () => model.select(null);
+    el.querySelectorAll('[data-media]').forEach(b => b.onclick = () => lightbox(media[+b.dataset.media], base));
+  }
+  function lightbox(m, base) {
+    const lb = $('.xp-lightbox');
+    lb.hidden = false;
+    lb.innerHTML = m.t === 'img' ? `<img src="${base}${m.src}" alt="">` : `<video src="${base}${m.src}" autoplay loop muted playsinline></video>`;
+    lb.onclick = () => { lb.hidden = true; lb.innerHTML = ''; };
+  }
+
+  /* ---------- key plan ---------- */
+  const svg = $('.xp-key');
+  const NS = 'http://www.w3.org/2000/svg';
+  const P = pts => pts.map(([x, y]) => `${x},${111.3 - y}`).join(' ');
+  let kpLevel = 'G';
+  svg.innerHTML = `
+    <g class="kz"></g>
+    <polygon class="kp-out" points=""></polygon>
+    <g class="kcut"><line class="ky" x1="-70" x2="230"/><rect class="kyh" x="-70" width="300" height="8"/>
+      <line class="kx" y1="-22" y2="150"/><rect class="kxh" y="-22" width="8" height="172"/></g>
+    <text class="kst" x="100" y="${111.3 + 12}" text-anchor="middle">SUTTER ST</text>
+    <text class="kst" x="${216 + 6}" y="50" transform="rotate(90 222 50)" text-anchor="middle">GRANT AVE</text>`;
+  function keyLevel(L) {
+    kpLevel = L;
+    root.querySelector('[data-kp-level]').textContent = L === 'G' ? 'Ground' : 'Basement';
+    svg.querySelector('.kp-out').setAttribute('points', P(L === 'G' ? B.ground : B.basement));
+    keyZones();
+  }
+  function keyZones() {
+    const g = svg.querySelector('.kz');
+    g.innerHTML = B.zones.filter(z => z.level === kpLevel).map(z =>
+      `<polygon data-room="${z.id}" class="${current && current.id === z.id ? 'on' : ''}" points="${P(z.poly)}" style="fill:${model.zoneColor(z)}"><title>${esc(z.name)}</title></polygon>`).join('');
+  }
+  function drawKeyCuts() {
+    const yy = 111.3 - S.cutY, xx = S.cutX;
+    const set = (sel, a) => Object.entries(a).forEach(([k, v]) => svg.querySelector(sel).setAttribute(k, v));
+    set('.ky', { y1: yy, y2: yy }); set('.kyh', { y: yy - 4 });
+    set('.kx', { x1: xx, x2: xx }); set('.kxh', { x: xx - 4 });
+    svg.querySelector('.ky').classList.toggle('off', !(S.yOn > .5));
+    svg.querySelector('.kx').classList.toggle('off', !(S.xOn > .5));
+  }
+  let drag = null;
+  const svgPt = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  svg.addEventListener('pointerdown', e => {
+    if (e.target.classList.contains('kyh') || e.target.classList.contains('ky')) drag = 'y';
+    else if (e.target.classList.contains('kxh') || e.target.classList.contains('kx')) drag = 'x';
+    if (drag) { svg.setPointerCapture(e.pointerId); e.preventDefault(); }
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const p = svgPt(e);
+    if (drag === 'y') model.set({ yOn: 1, cutY: Math.max(2, Math.min(110, 111.3 - p.y)) });
+    else model.set({ xOn: 1, cutX: Math.max(2, Math.min(214, p.x)) });
+    syncControls();
+  });
+  svg.addEventListener('pointerup', () => drag = null);
+
+  /* ---------- stats: what the current cut shows ---------- */
+  const inKeep = z => {
+    const [cx, cy] = centroidOf(z.poly);
+    if (S.yOn > .5 && (S.yFlip ? cy > S.cutY : cy < S.cutY)) return false;
+    if (S.xOn > .5 && (S.xFlip ? cx < S.cutX : cx > S.cutX)) return false;
+    return B.levels[z.level].ff < S.cutZ;
+  };
+  let shown = {};
+  function stats() {
+    const vis = B.zones.filter(z => z.cat !== 'support' && inKeep(z));
+    const v = { area: vis.reduce((a, z) => a + z.area, 0), occ: vis.reduce((a, z) => a + z.occ, 0), rooms: vis.length,
+      enc: vis.filter(z => z.cat === 'encounter' || z.cat === 'immersive').length };
+    Object.entries(v).forEach(([k, n]) => {
+      const el = root.querySelector(`[data-s=${k}]`);
+      if (shown[k] === n) return;
+      const from = shown[k] || 0; shown[k] = n;
+      const t0 = performance.now();
+      const tick = t => { const p = Math.min(1, (t - t0) / 500); el.textContent = fmt(from + (n - from) * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  model.on('change', syncControls);
+
+  /* keys (standalone only; the deck owns the arrows) */
+  if (!embedded) {
+    addEventListener('keydown', e => {
+      if (e.target.closest('input')) return;
+      const k = e.key.toLowerCase();
+      if (k === '1') view('axon'); else if (k === '2') view('plan'); else if (k === '3') view('section'); else if (k === '4') view('long');
+      else if (k === 'd') setMode('day'); else if (k === 'n') setMode('night');
+      else if (k === 'escape') { model.select(null); $('.xp-lightbox').hidden = true; }
+    });
+  }
+
+  keyLevel('G'); legend(); rooms(); syncControls(); setMode('day');
+  return { model, view, setMode, openRoom };
+}
+
+function centroidOf(poly) {
+  let a = 0, x = 0, y = 0;
+  poly.forEach(([x0, y0], i) => { const [x1, y1] = poly[(i + 1) % poly.length], f = x0 * y1 - x1 * y0; a += f; x += (x0 + x1) * f; y += (y0 + y1) * f; });
+  a /= 2; return [x / (6 * a), y / (6 * a)];
+}
