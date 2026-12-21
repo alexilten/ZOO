@@ -105,7 +105,7 @@ window.BLDG = (() => {
 
   const R = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
-  /* Programme families. Colours are the legend everywhere on the site. */
+  /* Program families. Their colors are the legend everywhere on the site. */
   const cats = {
     arrival:   { name: 'Arrival',             color: '#8e989d' },
     encounter: { name: 'Encounter',           color: '#ef5a2f' },

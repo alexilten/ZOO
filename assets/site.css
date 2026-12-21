@@ -341,6 +341,7 @@ body.is-dark { background: #0b0a09; }
 
 /* labels on the pinned model read a little larger */
 #stage .mlbl { font-size: 12px; }
+#stage .mlbl.street, #stage .mlbl.level { font-size: 10.5px; }
 @media (max-aspect-ratio: 1/1) {
   .statement .st-cols { grid-template-columns: 1fr; }
   .photo .cap span:last-child:not(.caps) { display: none; }
@@ -369,3 +370,11 @@ body.is-dark { background: #0b0a09; }
 #lightbox[hidden] { display: none; }
 #lightbox img, #lightbox video { max-width: 92vw; max-height: 90vh; border-radius: 10px; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
 @keyframes lbf { from { opacity: 0; } }
+
+/* the copy column always reads on clean ground, whatever the model does behind it */
+.tower .frame::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 44cqw; pointer-events: none;
+  background: linear-gradient(90deg, var(--bg-veil, rgba(255,255,255,.96)) 70%, rgba(255,255,255,0)); }
+.page.tower.night .frame::before { background: linear-gradient(90deg, rgba(14,13,12,.96) 70%, rgba(14,13,12,0)); }
+.tcol { z-index: 1; }
+.tcol .note { line-height: 1.5; font-size: .78cqw; }
+.tcol .facts dd { letter-spacing: .16em; font-size: .68cqw; }

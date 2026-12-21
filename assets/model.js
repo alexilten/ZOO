@@ -330,6 +330,7 @@ export function createModel(host, opts = {}) {
     const el = document.createElement('div');
     el.className = 'mlbl';
     el.innerHTML = `<b>${z.name}</b><span>${z.id} · ${z.area.toLocaleString()} sf</span>`;
+    el.dataset.area = z.area;
     el.addEventListener('click', () => select(z.id, true));
     layer.appendChild(el);
     labels.push({ el, kind: 'zone', id: z.id, g: z.level, p: [r.c[0], r.c[1], r.ff + 1] });
@@ -338,13 +339,13 @@ export function createModel(host, opts = {}) {
     const el = document.createElement('div'); el.className = 'mlbl entry'; el.innerHTML = `<i></i><b>${e.id}</b><span>${e.name}</span>`;
     layer.appendChild(el); labels.push({ el, kind: 'entry', g: 'G', p: [e.at[0], e.at[1], 1] });
   });
-  [['Sutter Street', 100, -26, 0], ['Grant Avenue', 238, 56, 0]].forEach(([t, x, y, z]) => {
+  [['Sutter Street', 100, -44, 0], ['Grant Avenue', 262, 56, 0]].forEach(([t, x, y, z]) => {
     const el = document.createElement('div'); el.className = 'mlbl street'; el.textContent = t;
     layer.appendChild(el); labels.push({ el, kind: 'street', g: 'G', p: [x, y, z] });
   });
   const levelTags = [['Basement', -15, 'B'], ['Ground', 0, 'G'], ['Level 2 to roof', 21, 'U']].map(([t, z, g]) => {
     const el = document.createElement('div'); el.className = 'mlbl level'; el.innerHTML = `<b>${t}</b>`;
-    layer.appendChild(el); const L = { el, kind: 'level', g, p: [-70, 0, z + (g === 'U' ? 30 : 6)] }; labels.push(L); return L;
+    layer.appendChild(el); const L = { el, kind: 'level', g, p: [250, 150, z + (g === 'U' ? 30 : 6)] }; labels.push(L); return L;
   });
 
   /* ---------------------------------------------------------------
@@ -643,11 +644,28 @@ export function createModel(host, opts = {}) {
         if (L.kind !== 'street' && L.kind !== 'level' && (pX.distanceToPoint(tmp) < 0 || pY.distanceToPoint(tmp) < 0)) show = false;
         tmp.project(cam);
         if (Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05) show = false;
-        L.el.style.transform = `translate(${(tmp.x + 1) / 2 * w}px, ${(1 - tmp.y) / 2 * h}px)`;
+        L.sx = (tmp.x + 1) / 2 * w; L.sy = (1 - tmp.y) / 2 * h;
+        L.el.style.transform = `translate(${L.sx}px, ${L.sy}px)`;
       }
-      L.el.classList.toggle('on', show);
+      L.show = show;
     });
+    declutter(w);
   }
+  // keep labels off the text column and panels, and never on top of each other
+  function declutter(w) {
+    const safeL = (opts.safeLeft || 0) * w, safeR = w - (opts.safeRight || 0);
+    const placed = [];
+    const order = labels.filter(L => L.show).sort((a, b) => rank(b) - rank(a));
+    for (const L of order) {
+      if (L.kind !== 'street' && (L.sx < safeL || L.sx > safeR)) { L.show = false; continue; }
+      const bw = L.bw || (L.bw = L.el.offsetWidth || 80), bh = L.bh || (L.bh = L.el.offsetHeight || 20);
+      const r = [L.sx - bw / 2 - 3, L.sy - bh / 2 - 2, L.sx + bw / 2 + 3, L.sy + bh / 2 + 2];
+      if (placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) { L.show = false; continue; }
+      placed.push(r);
+    }
+    labels.forEach(L => L.el.classList.toggle('on', !!L.show));
+  }
+  const rank = L => L.kind === 'zone' ? (L.el.classList.contains('sel') ? 1e9 : +L.el.dataset.area) : L.kind === 'street' ? 2e9 : 1e8;
 
   function placePovLabels(w, h) {
     const g = levelAt(pov.z), eye = pcam.position;
@@ -665,13 +683,14 @@ export function createModel(host, opts = {}) {
           if (!hit) {
             tmp.project(pcam);
             show = tmp.z < 1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05;
-            if (show) L.el.style.transform = `translate(${(tmp.x + 1) / 2 * w}px, ${(1 - tmp.y) / 2 * h}px)`;
+            if (show) { L.sx = (tmp.x + 1) / 2 * w; L.sy = (1 - tmp.y) / 2 * h; L.el.style.transform = `translate(${L.sx}px, ${L.sy}px)`; }
           }
         }
       }
       L.el.classList.remove('sel');
-      L.el.classList.toggle('on', show);
+      L.show = show;
     });
+    declutter(w);
   }
 
   /* tweening ------------------------------------------------------ */

@@ -72,18 +72,18 @@ export function mountExplorer(root, opts = {}) {
       <section>
         <h4 class="caps">Key plan <small data-kp-level>Ground</small></h4>
         <svg class="xp-key" viewBox="-70 -22 300 166" preserveAspectRatio="xMidYMid meet"></svg>
-        <p class="hint">Drag the red lines to move the cuts. Click a room to open it.</p>
+        <p class="hint">Drag a red line to move its cut. Click a room to open it.</p>
       </section>
 
       <section>
-        <div class="row h"><h4 class="caps">Colour by</h4>
-          <div class="seg small xp-color"><button data-color="program" class="on">Programme</button><button data-color="occupancy">Density</button><button data-color="ceiling">Ceiling</button></div></div>
+        <div class="row h"><h4 class="caps">Color by</h4>
+          <div class="seg small xp-color"><button data-color="program" class="on">Program</button><button data-color="occupancy">Density</button><button data-color="ceiling">Ceiling</button></div></div>
         <ul class="xp-legend"></ul>
       </section>
 
       <section>
         <h4 class="caps">Layers</h4>
-        <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-orbs checked><i></i>Room orbs <small>click one to step inside</small></label></div></div>
+        <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-orbs checked><i></i>Room orbs</label><small class="aside">Click one to step inside</small></div></div>
         <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-people><i></i>People</label><output data-crowd>60% of capacity</output></div>
           <input type="range" data-crowd-r min="0" max="1" step=".01" value=".6"></div>
         <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-labels><i></i>Room names</label></div></div>
@@ -100,15 +100,15 @@ export function mountExplorer(root, opts = {}) {
       <div class="caps" data-h-k></div>
       <b data-h-n></b>
       <p data-h-u></p>
-      <div class="hb"><span>Drag to look around · W A S D or arrows to walk · click the floor or an orb to go there · Esc to leave</span>
+      <div class="hb"><span>Drag to look around. Walk with W A S D or the arrow keys, or click the floor. Click an orb to jump rooms. Esc to leave.</span>
       <button data-exit>Back to the model</button></div>
     </div>
     <div class="xp-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view">⤢</button></div>
-    <div class="xp-foot caps">Traced from SD set Dec 2026 · all dims ± · field verify</div>
+    <div class="xp-foot">Traced from the SD set, December 2026. Dimensions approximate, field verify.</div>
     <div class="xp-lightbox" hidden></div>`;
 
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
-  const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 }, orbs: true });
+  const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 }, orbs: true, safeRight: 370 });
   const S = model.state;
   if (embedded) {
     model.three.renderer.domElement.addEventListener('wheel', e => {

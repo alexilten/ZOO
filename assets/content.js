@@ -14,55 +14,55 @@ window.SITE = {
   project: 'NUZOO',
   stage: '256 Grant Avenue · Schematic design',
   title: 'The Flagship',
-  lede: 'A working site for the San Francisco flagship: the building as it stands, what NUZOO does inside it by day and after dark, and a live model to cut open and explore.',
+  lede: 'The San Francisco flagship at 256 Grant: the building as it stands, a live model to cut open and walk through, the drawings, the views and the store.',
 
   /* The building: pinned pages over one live model.
      Each step tweens the model to a pose (see assets/model.js for the keys). */
   building: {
     id: 'building',
     title: 'The building',
-    sub: 'The flagship in six moves',
+    sub: 'The flagship in seven pages',
     note: 'Model traced from the SD set, December 2026. All dimensions ±, field verify.',
     steps: [
       { kicker: '256 Grant Avenue', title: 'Wildlife, on Grant.',
-        body: 'Albert Pissis’s 1908 “White House” on the corner of Grant and Sutter: a steel frame clad in terra cotta, five storeys over a basement, with a curved corner window. NUZOO takes the bottom two floors.',
+        body: 'Albert Pissis’s 1908 “White House” on the corner of Grant and Sutter: a steel frame clad in terra cotta, five stories over a basement, with a curved corner window. NUZOO takes the bottom two floors.',
         facts: [['62,645 sf', 'Gross, two floors'], ['≈1,343', 'Occupants'], ['3', 'Entries']],
         pose: { azim: 40, elev: 26, zoom: .95, cutZ: 90, upper: .95, explode: 0, xOn: 0, yOn: 0, tx: 8, ty: 18, tz: 0 }, mode: 'day' },
       { kicker: 'The stack', title: 'Two floors of a landmark.',
-        body: 'Ground and basement only. The floors above stay as they are. The basement runs further than the building: west under 255 Sutter and south under the sidewalk.',
+        body: 'NUZOO takes the ground floor and basement. The floors above stay as they are. The basement reaches past the building, west under 255 Sutter and south under the sidewalk.',
         facts: [['21,259 sf', 'Ground, gross'], ['41,386 sf', 'Basement, gross'], ['L2 to L5', 'Not in scope']],
         pose: { azim: 40, elev: 22, zoom: .8, cutZ: 90, upper: .3, explode: .85, xOn: 0, yOn: 0, tx: 6, ty: 4, tz: 0 }, mode: 'day' },
       { kicker: 'The ground', title: 'Fifteen rooms around an oval stair.',
-        body: 'A dense column grid, a grand oval stair in the Rotunda, four encounter rooms with LED walls, and the Corner Window wrapping the street. Three ways in: Sutter, the corner and Grant.',
+        body: 'A dense column grid, the grand oval stair in the Rotunda, four encounter rooms with LED walls, and the Corner Window along the curved glass. Three entries: Sutter, the corner and Grant.',
         facts: [['20,376 sf', 'Net'], ['14′-0″', 'Gallery ceilings'], ['15', 'Rooms']],
-        pose: { azim: 32, elev: 50, zoom: 1.05, cutZ: 7, upper: 0, explode: 0, xOn: 0, yOn: 0, tx: 0, ty: 0, tz: 4 }, labels: true, mode: 'day' },
+        pose: { azim: 32, elev: 50, zoom: .9, cutZ: 7, upper: 0, explode: 0, xOn: 0, yOn: 0, tx: 0, ty: 0, tz: 4 }, labels: true, mode: 'day' },
       { kicker: 'The basement', title: 'Below the street, an ocean.',
-        body: 'The oval stair lands at the Shoreline. Open Ocean takes the 30-foot wall under the Clearing; Deep Time and the Microcosm rooms run west into 255 Sutter.',
+        body: 'The oval stair lands at the Shoreline. Open Ocean holds the 30-foot LED wall under the Clearing. Deep Time and the Microcosm rooms run west under 255 Sutter.',
         facts: [['3,923 sf', 'Open Ocean'], ['262', 'Its occupants'], ['11′-6″', 'Clear height']],
-        pose: { azim: 32, elev: 50, zoom: .9, cutZ: -8, upper: 0, explode: 0, xOn: 0, yOn: 0, tx: -20, ty: -15, tz: 6 }, labels: true, mode: 'day' },
+        pose: { azim: 32, elev: 50, zoom: .78, cutZ: -8, upper: 0, explode: 0, xOn: 0, yOn: 0, tx: -14, ty: -15, tz: 6 }, labels: true, mode: 'day' },
       { kicker: 'The section', title: 'Cut it open.',
-        body: 'One new hole ties the two floors together. The Clearing drops 34′-6″ from the Level 2 structure to the basement floor, so you look down from the galleries into the ocean.',
+        body: 'One new opening ties the two floors together. The Clearing drops 34′-6″ from the Level 2 structure to the basement floor, so the galleries look straight down into the ocean.',
         facts: [['34′-6″', 'The Clearing'], ['25′-8″ × 48′-4″', 'Opening'], ['1', 'Slab cut']],
         pose: { azim: 62, elev: 18, zoom: 1.25, cutZ: 90, upper: .35, explode: 0, xOn: 1, cutX: 117, xFlip: 0, yOn: 0, tx: 0, ty: 10, tz: 0 }, mode: 'day' },
       { kicker: 'Day into night', title: 'After dark, the building turns.',
-        body: 'NUZOO Day runs nine to six. After Dark runs six to midnight. The theater in West Hall becomes the restaurant, the Rotunda becomes a stage, and Open Ocean hosts the DJ.',
+        body: 'NUZOO Day runs 9 to 6 and After Dark runs 6 to midnight. The theater in West Hall becomes the restaurant, the Rotunda becomes a stage, and Open Ocean hosts DJ nights.',
         facts: [['9–6', 'NUZOO Day'], ['6–12', 'After Dark'], ['1', 'Theater, two uses']],
-        pose: { azim: 32, elev: 50, zoom: 1.05, cutZ: 7, upper: 0, explode: 0, xOn: 0, yOn: 0, tx: 0, ty: 0, tz: 4 }, labels: true, mode: 'night' },
-      { kicker: 'What follows', title: 'What we unpack.',
-        body: 'The live model to cut, click and walk through, the drawings, the Round 3 views with Travis’s references, and the retail idea.',
+        pose: { azim: 32, elev: 50, zoom: .9, cutZ: 7, upper: 0, explode: 0, xOn: 0, yOn: 0, tx: 0, ty: 0, tz: 4 }, labels: true, mode: 'night' },
+      { kicker: 'Contents', title: 'What follows.',
+        body: 'The live model to cut, click and walk through, then the drawings, the Round 3 views with Travis’s references, and the store.',
         pose: { azim: 40, elev: 26, zoom: .95, cutZ: 90, upper: .95, explode: 0, xOn: 0, yOn: 0, tx: 8, ty: 18, tz: 0 }, mode: 'day' }
     ]
   },
 
   chapters: [
     {
-      id: 'explore', title: 'Explore the building', sub: 'Live model: cut, click, compare',
-      lede: 'The building as a live model. Cut it by level or by section, explode the floors, click any room for its numbers and its intent, and flip between Day and After Dark.',
+      id: 'explore', title: 'Explore the building', sub: 'Cut it, click it, walk through it',
+      lede: 'The building as a live model. Cut it by level or section, pull the floors apart, open any room for its numbers and intent, step inside at eye level, and switch between Day and After Dark.',
       deliverable: 'Live model and room data',
       pages: [
         { type: 'app', title: 'The Explorer' },
         { type: 'statement', title: 'How to use the Explorer', kicker: 'Controls',
-          body: 'Everything on the right changes the model live. Drag to orbit, pinch or use + and − to zoom.',
+          body: 'The panel on the right drives the model. Drag to orbit, and pinch or use + and − to zoom.',
           cols: [['Cut', 'Level cut slides a plane down through the building. The chips jump to the roof, Level 2, the ground plan and the basement plan.'],
                  ['Sections', 'A-A runs east–west through the oval stair and the Clearing. B-B runs north–south. Drag the red lines on the key plan, or flip which way you look.'],
                  ['Rooms', 'Click a room in the model, on the key plan or in the list. The card shows area, ceiling, occupancy, what it does by day and after dark, and the views.']] }
@@ -70,7 +70,7 @@ window.SITE = {
     },
     {
       id: 'drawings', title: 'Drawings', sub: 'Schematic design set, issued for site walk',
-      lede: 'Eleven sheets traced from the 2015 permit set and the Rhino model: plans, sections, elevations, structure, egress, the room schedule and the site-walk checklist.',
+      lede: 'Eleven sheets traced from the 2015 permit set and the Rhino model: plans, sections, elevations, structure, egress, the room schedule and the site walk checklist.',
       deliverable: 'SD set, December 2026',
       pages: [
         ['Cover and index', 'sd-01'], ['Ground floor plan', 'sd-02'], ['Basement plan', 'sd-03'], ['Section A-A', 'sd-04'],
@@ -79,8 +79,8 @@ window.SITE = {
       ].map(([title, f]) => ({ type: 'image', title, src: `media/sd/${f}.jpg` }))
     },
     {
-      id: 'views', title: 'The views', sub: 'Round 3: where the views are, and what they see',
-      lede: 'Where each view stands on the plans, the exploded building and encounter walls, the rooms from the street to the ocean, and Travis’s Day and After Dark references on one sheet.',
+      id: 'views', title: 'The views', sub: 'Round 3 renders and references',
+      lede: 'Where each view stands on the plans, the exploded building and encounter walls, the rooms from the street down to the ocean, and Travis’s Day and After Dark references on one sheet.',
       deliverable: 'Round 3 renders',
       pages: [
         ['Ground floor · where the views are', 'r3-02'], ['Basement · where the views are', 'r3-03'], ['Ground floor · zones', 'r3-04'],
@@ -89,8 +89,8 @@ window.SITE = {
         ['Encounter rooms', 'r3-13'], ['The Corner Window, inside', 'r3-14'], ['Stair 2', 'r3-15'], ['The Shoreline', 'r3-16'],
         ['The Clearing', 'r3-17'], ['Open Ocean', 'r3-18']
       ].map(([title, f]) => ({ type: 'image', title, src: `media/r3/${f}.jpg` })).concat([
-        { type: 'grid', title: 'Day and After Dark · references', kicker: 'Intent from Travis, December 2026',
-          body: 'NUZOO Day 9–6, After Dark 6–12. The theater in West Hall is the restaurant’s immersive room, and entertains the café by day.',
+        { type: 'grid', title: 'Day and After Dark', kicker: 'References from Travis, December 2026',
+          body: 'NUZOO Day runs 9 to 6, After Dark 6 to 12. The theater in West Hall is the restaurant’s immersive room at night and entertains the café by day.',
           items: [
             { src: 'media/refs/after-dark-grant.jpg', t: 'After Dark on Grant', room: 'G14' },
             { src: 'media/refs/mezz-01.jpg', t: 'Theater dining, arctic', room: 'G1' },
@@ -110,7 +110,7 @@ window.SITE = {
     },
     {
       id: 'retail', title: 'Take the wild home', sub: 'The flagship store, apparel and stuffies',
-      lede: 'The store is the tactile last stop of the visit. It starts at the Grant Avenue entry: oak fixtures, low tables that bring the animals close, apparel along the walls.',
+      lede: 'The store is the last, tactile stop of the visit. It starts at the Grant Avenue entry with oak fixtures, low tables that bring the animals close, and apparel along the walls.',
       deliverable: 'Retail pitch',
       pages: [
         'The retail idea', 'Let the encounter come home', 'The Grant Avenue flagship', 'A store built around discovery', 'Wildlife, translated',

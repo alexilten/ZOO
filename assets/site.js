@@ -175,7 +175,7 @@ function stageModel() {
   const host = document.createElement('div');
   host.className = 'sframe';
   stage.appendChild(host);
-  model = createModel(host, { interactive: false, frame: 290, offsetX: .2, state: Bd.steps[0].pose, streets: true });
+  model = createModel(host, { interactive: false, frame: 300, offsetX: .22, state: Bd.steps[0].pose, streets: true, safeLeft: .42 });
   return model;
 }
 function setStep(k, { instant } = {}) {
