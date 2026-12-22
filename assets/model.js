@@ -154,7 +154,9 @@ export function createModel(host, opts = {}) {
   B.columns.B.forEach(([x, y]) => box('B', x - 1.33, y - 1.33, x + 1.33, y + 1.33, -15, -1.5));
   // ground slab (the basement's lid), with the three new openings; context lid beyond the footprint
   slab('G', B.ground, -1.5, 0, holes);
+  const before = groups.G.children.length;
   slab('G', B.basement, -1.5, -.2, [B.ground], M.G.ctx);
+  const lid = groups.G.children.slice(before);          // the street around the ground floor; the crowd view hides it to show the basement
 
   // Ground: facade, partitions, columns, L2 structure
   B.facade.forEach(f => {
@@ -308,6 +310,63 @@ export function createModel(host, opts = {}) {
     dirty = true;
   }
 
+  /* live crowd: one instanced body and head per person, positions fed by the simulation */
+  let live = null, calm = 1;
+  function setAgents(buf, n, stride, colorOf) {
+    if (!live) {
+      const body = new THREE.LatheGeometry([[0, -2.15], [.34, -2.15], [.37, -1.1], [.53, -.2], [.5, .5], [.7, 1.55], [.6, 1.95], [.2, 2.3], [0, 2.32]].map(([x, y]) => new THREE.Vector2(x, y)), 12), head = new THREE.SphereGeometry(.46, 12, 9), max = 2400; live = { o: new THREE.Object3D(), c: new THREE.Color() };
+      body.scale(1, 1, .6);
+      for (const g of ['B', 'G']) {
+        const im = new THREE.InstancedMesh(body, mat(g, 'lambert', { role: 'person' }), max), hd = new THREE.InstancedMesh(head, mat(g, 'lambert', { role: 'head' }), max);
+        im.setColorAt(0, live.c.set('#fff'));
+        for (const m of [im, hd]) { m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); groups[g].add(m); }
+        im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        hd.material.color.set(mode === 'day' ? '#d9c2ad' : '#8a7462'); live[g] = { im, hd };
+      }
+    }
+    const { o, c } = live, k = { B: 0, G: 0 };
+    for (let i = 0; i < n; i++) {
+      const q = i * stride, z = buf[q + 2], g = buf[q + 8] || z < -.5 ? 'B' : 'G', L = live[g], s = buf[q + 5];
+      if (pov && Math.hypot(buf[q] - pov.x, buf[q + 1] - pov.y) < 3.2) continue;      // nobody inside the camera
+      const j = k[g]++;
+      o.scale.setScalar(s); o.rotation.y = Math.atan2(buf[q + 3], -buf[q + 4]);
+      o.position.set(buf[q] - CX, z + 2.15 * s, -(buf[q + 1] - CY)); o.updateMatrix(); L.im.setMatrixAt(j, o.matrix);
+      L.im.setColorAt(j, c.set(colorOf(buf[q + 6])));
+      o.position.y = z + 4.95 * s; o.updateMatrix(); L.hd.setMatrixAt(j, o.matrix);
+    }
+    for (const g of ['B', 'G']) { const L = live[g]; L.im.count = L.hd.count = k[g]; L.im.instanceMatrix.needsUpdate = L.hd.instanceMatrix.needsUpdate = L.im.instanceColor.needsUpdate = true; }
+    dirty = true;
+  }
+
+  /* heatmap: a value per two-foot cell, drawn on the floor as filled contour bands */
+  const heat = {};
+  function setHeat(level, h) {                      // h: null, or { w, h, v, ox, oy, cell, stops: [6 thresholds], colors: [6], low }
+    let H = heat[level];
+    if (!h) { if (H) { H.mesh.visible = false; dirty = true; } return; }
+    if (!H) {
+      const polys = level === 'G' ? [B.ground] : B.zones.filter(z => z.level === 'B' && z.id !== 'B9').map(z => z.poly);
+      const shapes = polys.map(p => shapeOf(p, level === 'G' ? holes : [])), geo = flat(new THREE.ShapeGeometry(shapes, 24)), P = geo.attributes.position, uv = geo.attributes.uv;
+      for (let i = 0; i < P.count; i++) uv.setXY(i, (P.getX(i) + CX - h.ox) / (h.w * h.cell), (CY - P.getZ(i) - h.oy) / (h.h * h.cell));
+      geo.translate(0, Lv[level].ff + .16, 0);
+      const tex = new THREE.DataTexture(new Float32Array(h.w * h.h), h.w, h.h, THREE.RedFormat, THREE.HalfFloatType);
+      tex.image.data = new Uint16Array(h.w * h.h); tex.magFilter = tex.minFilter = THREE.LinearFilter;
+      const u = { uStops: { value: new Float32Array(6) }, uCols: { value: Array.from({ length: 6 }, () => new THREE.Color()) }, uLow: { value: 0 } };
+      const m = mat(level, 'basic', { role: 'heat', map: tex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      m.onBeforeCompile = sh => {
+        Object.assign(sh.uniforms, u);
+        sh.fragmentShader = 'uniform float uStops[6]; uniform vec3 uCols[6]; uniform float uLow;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+          float hv = texture2D(map, vMapUv).r, aa = fwidth(hv) * .7 + 1e-5; vec3 hc = uCols[0];
+          for (int i = 0; i < 5; i++) hc = mix(hc, uCols[i + 1], smoothstep(uStops[i] - aa, uStops[i] + aa, hv));
+          diffuseColor = vec4(hc, .94 * smoothstep(uLow - aa, uLow + aa, hv));`);
+      };
+      const mesh = new THREE.Mesh(geo, m); mesh.renderOrder = 2.5; groups[level].add(mesh);
+      H = heat[level] = { mesh, tex, u };
+    }
+    const d = H.tex.image.data; for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(Math.min(6e4, h.v[i]));
+    H.tex.needsUpdate = true; H.u.uStops.value.set(h.stops.map(x => Math.min(6e4, x))); h.colors.forEach((c, i) => H.u.uCols.value[i].set(c)); H.u.uLow.value = h.low;
+    H.mesh.visible = true; dirty = true;
+  }
+
   /* section plane indicators */
   const indMat = new THREE.MeshBasicMaterial({ color: '#ef5a2f', transparent: true, opacity: .035, side: THREE.DoubleSide, depthWrite: false });
   const indLine = new THREE.LineBasicMaterial({ color: '#ef5a2f', transparent: true, opacity: .9 });
@@ -375,6 +434,7 @@ export function createModel(host, opts = {}) {
     groups.G.visible = levelOnly !== 'B';
     groups.B.visible = levelOnly !== 'G' || true;
     if (levelOnly === 'G') groups.B.visible = false;
+    if (opts.lid === false) lid.forEach(o => o.visible = !!pov);
     placeCamera();
     dirty = true;
   }
@@ -450,7 +510,7 @@ export function createModel(host, opts = {}) {
       const col = zoneColor(r.z);
       const on = r === selected || r === hovered;
       r.mesh.material.color.copy(col);
-      r.mesh.material.opacity = (on ? T.zoneHi : (selected ? T.zoneA * .55 : T.zoneA)) * (pov ? .18 : 1);
+      r.mesh.material.opacity = (on ? T.zoneHi : (selected ? T.zoneA * .55 : T.zoneA)) * (pov ? .18 : 1) * calm;
       r.outline.material.color.copy(r === selected ? new THREE.Color(mode === 'day' ? '#1d1d1f' : '#ffffff') : col);
       r.outline.material.opacity = r === selected ? 1 : .7;
     });
@@ -745,6 +805,7 @@ export function createModel(host, opts = {}) {
     enterPov, exitPov, get pov() { return pov; },
     look(yaw, pitch) { if (pov) { pov.yaw = yaw; pov.pitch = pitch ?? pov.pitch; dirty = true; } },
     setOrbs(on) { orbsOn = on; orbs.forEach(o => o.core.visible = o.halo.visible = on); dirty = true; },
+    setAgents, setHeat, setCalm(k) { calm = k; paint(); },     // calm: fade the room colours behind the crowd
     setCrowd, get crowd() { return crowd; },
     zoneColor: z => '#' + zoneColor(z).getHexString(),
     focus(id, ms = 1000, extra = {}) {
