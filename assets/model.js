@@ -6,6 +6,7 @@
 ------------------------------------------------------------------- */
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
+import { createPhotoLayer } from './photo-layer.js';
 
 const B = window.BLDG;
 const CX = 108, CY = 56;                       // plan centre, feet
@@ -35,7 +36,7 @@ export function createModel(host, opts = {}) {
   let mode = opts.mode || 'day', colorBy = 'program', T = THEMES[mode];
   let offsetX = opts.offsetX || 0, labelsOn = !!opts.labels, levelOnly = 'all';
   let hovered = null, selected = null, dirty = true, tw = null;
-  const listeners = { pick: [], hover: [], change: [], pov: [], povmove: [] };
+  const listeners = { pick: [], hover: [], change: [], pov: [], povmove: [], photo: [] };
   const emit = (k, v) => listeners[k].forEach(f => f(v));
 
   /* renderer, camera, controls ------------------------------------ */
@@ -268,6 +269,9 @@ export function createModel(host, opts = {}) {
     orbs.set(r.z.id, o); orbByMesh.set(core, o); orbByMesh.set(halo, o);
   });
   const orbMeshes = [...orbByMesh.keys()];
+
+  /* site photos: floor markers, and the 360 photo that fades in over the model */
+  const shots = opts.photos ? createPhotoLayer({ ...opts.photos, scene, groups, W, Lv, mat, maxTexture: renderer.capabilities.maxTextureSize }) : null;
 
   /* people: one figure per permitted occupant, revealed by the crowd slider */
   const people = {};
@@ -505,6 +509,8 @@ export function createModel(host, opts = {}) {
       else if (r === 'head') m.color.set(mode === 'day' ? '#d9c2ad' : '#8a7462');
       else if (r === 'vault') { m.color.set(mode === 'day' ? '#f4f1ec' : '#3a332c'); m.opacity = .55; }
       else if (r === 'halo') { m.color.set(T.orb); m.opacity = .2; }
+      else if (r === 'pin') { m.color.set(mode === 'day' ? '#2b6e9c' : '#7fd0ff'); m.opacity = 1; }
+      else if (r === 'pinDot') { m.color.set('#ffffff'); m.opacity = .85; }
     });
     zoneMesh.forEach(r => {
       const col = zoneColor(r.z);
@@ -533,13 +539,18 @@ export function createModel(host, opts = {}) {
     const r = renderer.domElement.getBoundingClientRect();
     const v = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(v, pov ? pcam : cam);
-    const hits = ray.intersectObjects([...zoneMeshes, ...occluders, ...(orbsOn ? orbMeshes : [])], false);
+    if (shots && shots.shot) {                      // inside a photo only its markers can be clicked
+      const h = ray.intersectObjects(shots.meshes(), false)[0];
+      return h ? { pin: shots.pinOf(h.object).p, point: h.point } : null;
+    }
+    const hits = ray.intersectObjects([...zoneMeshes, ...occluders, ...(orbsOn ? orbMeshes : []), ...(shots ? shots.meshes() : [])], false);
     for (const h of hits) {
       if (!h.object.visible || !h.object.parent.visible) continue;
       const g = Object.keys(groups).find(k => groups[k] === h.object.parent);
       if (zPlanes[g] && zPlanes[g].distanceToPoint(h.point) < 0) continue;
       if (!kept(h.point)) continue;
       if (h.object.material.userData.role === 'ctx') continue;
+      if (shots && shots.pinOf(h.object)) { const p = shots.pinOf(h.object).p; return { pin: p, rec: zoneMesh.get(p.rooms[0]), point: h.point }; }
       if (orbByMesh.has(h.object)) { const o = orbByMesh.get(h.object); return { orb: o, rec: o.rec, point: h.point }; }
       const rec = zoneByMesh.get(h.object);
       return rec ? { rec, point: h.point } : null;
@@ -565,9 +576,9 @@ export function createModel(host, opts = {}) {
       }
       if (e.buttons) return;
       const h = pickAt(e.clientX, e.clientY);
-      if (pov) { cv.style.cursor = h ? (h.orb ? 'pointer' : 'crosshair') : 'grab'; return; }
+      if (pov) { cv.style.cursor = h ? (h.orb || h.pin ? 'pointer' : 'crosshair') : 'grab'; return; }
       hover(h ? h.rec : null);
-      if (h && h.orb) cv.style.cursor = 'pointer';
+      if (h && (h.orb || h.pin)) cv.style.cursor = 'pointer';
     });
     cv.addEventListener('pointerleave', () => { if (!pov) hover(null); });
     cv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; last = down; if (pov) cv.setPointerCapture(e.pointerId); });
@@ -575,6 +586,7 @@ export function createModel(host, opts = {}) {
       const was = down; down = null;
       if (!was || Math.hypot(e.clientX - was[0], e.clientY - was[1]) > 5) return;
       const h = pickAt(e.clientX, e.clientY);
+      if (h && h.pin) return enterPhoto(h.pin.id);
       if (pov) {
         if (!h) return;
         if (h.orb || levelAt(h.point.y) !== levelAt(pov.z)) return enterPov(h.rec.z.id);
@@ -603,15 +615,43 @@ export function createModel(host, opts = {}) {
   scene.traverse(o => { if (o.isMesh && ['wall', 'glass'].includes(o.material.userData.role)) walls.push(o); });
   const zoneAt = (x, y, g) => [...zoneMesh.values()].find(r => r.g === g && inside([x, y], r.z.poly));
 
+  function openPov(at, z, yaw) {
+    saved = { ...S }; tw = null;
+    Object.assign(S, { cutZ: 90, xOn: 0, yOn: 0, explode: 0, upper: 0 });
+    apply();
+    controls.enabled = false;
+    pov = { x: at[0], y: at[1], z, yaw, pitch: -2, fov: 72 };
+  }
+  const turn = (from, to) => from + (((to - from) % 360) + 540) % 360 - 180;
+  function leavePhoto() {
+    if (!shots || !shots.shot) return;
+    shots.leave(); dirty = true; emit('photo', null);
+  }
+  /* step into a site photo; from another photo, walk there through the model */
+  function enterPhoto(id) {
+    const p = shots && shots.byId.get(id); if (!p) return;
+    const r = zoneMesh.get(p.rooms[0]), at = p.at || [80, 122], z = r.ff + opts.photos.site.eye;
+    const look = p.look ?? 0, jump = !pov || !p.at || (shots.shot && !shots.shot.at);
+    const keepYaw = shots.shot && shots.shot.at && p.at;
+    keys.clear(); povTw = null;
+    shots.preload(p); shots.move(p);
+    const land = () => shots.arrive(p).then(ok => { dirty = true; if (shots.shot === p) emit('photo', { ...p, failed: !ok }); });
+    if (!pov) openPov(at, z, look);
+    else if (jump) Object.assign(pov, { x: at[0], y: at[1], z, yaw: look, pitch: -2 });
+    else povTw = { from: { x: pov.x, y: pov.y, z: pov.z, yaw: pov.yaw }, to: { x: at[0], y: at[1], z, yaw: keepYaw ? pov.yaw : turn(pov.yaw, look) }, t0: performance.now(), ms: 1000, done: land };
+    pov.zone = r.z; pov.g = r.g;
+    selected = r; hovered = null; paint();
+    cv.style.cursor = 'grab';
+    emit('pov', pov); emit('povmove', pov); emit('photo', p);
+    if (jump) land();
+  }
+
   function enterPov(id) {
     const r = zoneMesh.get(id); if (!r) return;
+    leavePhoto();
     const e = r.z.eye || {}, at = e.at || r.c, z = r.ff + EYE;
     if (!pov) {
-      saved = { ...S }; tw = null;
-      Object.assign(S, { cutZ: 90, xOn: 0, yOn: 0, explode: 0, upper: 0 });
-      apply();
-      controls.enabled = false;
-      pov = { x: at[0], y: at[1], z, yaw: e.look ?? yawTo(at[0], at[1], 108, 56), pitch: -2, fov: 72 };
+      openPov(at, z, e.look ?? yawTo(at[0], at[1], 108, 56));
     } else {
       let yaw = e.look ?? pov.yaw, d = yaw - pov.yaw; d = ((d % 360) + 540) % 360 - 180;
       povTw = { from: { x: pov.x, y: pov.y, z: pov.z, yaw: pov.yaw }, to: { x: at[0], y: at[1], z, yaw: pov.yaw + d }, t0: performance.now(), ms: 1200 };
@@ -623,6 +663,7 @@ export function createModel(host, opts = {}) {
   }
   function exitPov() {
     if (!pov) return;
+    leavePhoto();
     pov = null; povTw = null; keys.clear();
     Object.assign(S, saved || {}); apply(); paint();
     controls.enabled = opts.interactive !== false;
@@ -655,7 +696,7 @@ export function createModel(host, opts = {}) {
     if (povTw) {
       const t = Math.min(1, (now - povTw.t0) / povTw.ms), e = ease(t);
       for (const k of ['x', 'y', 'z', 'yaw']) pov[k] = povTw.from[k] + (povTw.to[k] - povTw.from[k]) * e;
-      if (t >= 1) { povTw = null; trackZone(); } else emit('povmove', pov);
+      if (t >= 1) { const done = povTw.done; povTw = null; if (done) { done(); emit('povmove', pov); } else trackZone(); } else emit('povmove', pov);
       dirty = true;
     } else if (keys.size) {
       const k = c => keys.has(c);
@@ -666,7 +707,7 @@ export function createModel(host, opts = {}) {
       const y = pov.yaw * D2R, sp = (k('shift') ? 26 : 13) * dt;
       const dx = (Math.sin(y) * f + Math.cos(y) * st) * sp, dy = (Math.cos(y) * f - Math.sin(y) * st) * sp;
       if (dx || dy) { if (!tryMove(dx, dy)) { tryMove(dx, 0) || tryMove(0, dy); } }
-      trackZone();
+      if (shots && shots.shot) emit('povmove', pov); else trackZone();
       dirty = true;
     }
     const y = pov.yaw * D2R, p = pov.pitch * D2R;
@@ -679,9 +720,15 @@ export function createModel(host, opts = {}) {
     if (!pov || (e.target.closest && e.target.closest('input, textarea'))) return;
     const k = e.key.toLowerCase();
     if (k === 'escape') { exitPov(); return; }
-    if (KEYS.includes(k)) { keys.add(k); e.preventDefault(); }
+    if (!KEYS.includes(k)) return;
+    e.preventDefault();
+    if (shots && shots.shot) {                      // in a photo: turn in place, or walk to the next marker
+      const step = { w: 0, arrowup: 0, s: 180, arrowdown: 180 }[k];
+      if (step != null) { if (!e.repeat && !povTw) { const n = shots.toward(pov, pov.yaw + step); if (n) enterPhoto(n.id); } return; }
+      keys.add({ a: 'q', d: 'e' }[k] || k);
+    } else keys.add(k);
   });
-  addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+  addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys.delete(k); if (k === 'a') keys.delete('q'); if (k === 'd') keys.delete('e'); });
   addEventListener('blur', () => keys.clear());
 
   /* labels -------------------------------------------------------- */
@@ -731,7 +778,7 @@ export function createModel(host, opts = {}) {
     const g = levelAt(pov.z), eye = pcam.position;
     labels.forEach(L => {
       let show = false;
-      if (L.kind === 'zone' && L.g === g && L.id !== pov.zone.id && orbs.get(L.id)) {
+      if (L.kind === 'zone' && L.g === g && L.id !== pov.zone.id && orbs.get(L.id) && !(shots && shots.covers)) {
         const o = orbs.get(L.id);
         tmp.copy(W(o.at[0], o.at[1], Lv[g].ff + 8));
         const d = tmp.distanceTo(eye);
@@ -781,9 +828,14 @@ export function createModel(host, opts = {}) {
     else if (controls.enabled) controls.update();
     if (orbsOn) {
       const k = 1 + .16 * Math.sin(now / 380);
-      orbs.forEach(o => o.halo.scale.setScalar(k * (pov && o.rec.z === pov.zone ? 0 : 1)));
+      const show = !(shots && shots.shot);           // inside a photo the floor rings lead the way instead
+      orbs.forEach(o => {
+        o.core.visible = o.halo.visible = show;
+        o.halo.scale.setScalar(k * (pov && o.rec.z === pov.zone ? 0 : 1));
+      });
       dirty = true;
     }
+    if (shots && shots.step(dt)) dirty = true;
     if (dirty) { renderer.render(scene, pov ? pcam : cam); placeLabels(); dirty = false; }
   }
   new ResizeObserver(resize).observe(host);
@@ -803,6 +855,9 @@ export function createModel(host, opts = {}) {
     pause(p) { running = !p; if (!p) dirty = true; },
     render() { step(performance.now()); if (pov) povStep(performance.now(), 0); renderer.render(scene, pov ? pcam : cam); placeLabels(); },
     enterPov, exitPov, get pov() { return pov; },
+    enterPhoto, get photo() { return shots && shots.shot; },
+    setPhotoBlend(v) { if (shots) { shots.setBlend(v); dirty = true; } },
+    setPins(on) { if (shots) { shots.setOn(on); dirty = true; } },
     look(yaw, pitch) { if (pov) { pov.yaw = yaw; pov.pitch = pitch ?? pov.pitch; dirty = true; } },
     setOrbs(on) { orbsOn = on; orbs.forEach(o => o.core.visible = o.halo.visible = on); dirty = true; },
     setAgents, setHeat, setCalm(k) { calm = k; paint(); },     // calm: fade the room colours behind the crowd
