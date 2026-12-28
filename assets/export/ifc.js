@@ -1,6 +1,6 @@
 /* IFC4 for Revit, Archicad and other BIM tools. Walls, slabs, columns, glazing, stairs and rooms arrive as
    those kinds of element, on their storeys, with the room schedule attached. Units: feet. */
-import { LAYERS, start, end, triangles } from '../solids.js';
+import { LAYERS, start, end, triangles, place as at3, turn } from '../solids.js';
 
 const num = v => { const s = String(+v.toFixed(8)); return /[.e]/.test(s) ? s.replace('e', 'E').replace(/^(-?\d+)E/, '$1.E') : s + '.'; };
 const str = s => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/[^\x20-\x7e]+/g, u => `\\X2\\${[...u].flatMap(c => [...Array(c.length).keys()].map(i => c.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0'))).join('')}\\X0\\`)}'`;
@@ -15,7 +15,8 @@ function guid(key) {
   }
   return `'${out}'`;
 }
-const KIND = { slab: '.FLOOR.', street: '.NOTDEFINED.', exterior: '.STANDARD.', wall: '.PARTITIONING.', column: '.COLUMN.', glass: '.CURTAIN_PANEL.', stair: '.NOTDEFINED.', rail: '.BALUSTRADE.', vault: '.CEILING.', shaft: '.NOTDEFINED.', mass: '.NOTDEFINED.' };
+const KIND = { slab: '.FLOOR.', street: '.NOTDEFINED.', exterior: '.STANDARD.', wall: '.PARTITIONING.', column: '.COLUMN.', glass: '.CURTAIN_PANEL.', stair: '.NOTDEFINED.', rail: '.BALUSTRADE.', vault: '.CEILING.', shaft: '.NOTDEFINED.', mass: '.NOTDEFINED.',
+  trim: '.MOLDING.', casework: '.NOTDEFINED.', lighting: '.NOTDEFINED.', services: '.NOTDEFINED.', site: '.NOTDEFINED.' };
 
 export function writeIfc(parts, B, info) {
   const lines = [], put = t => { lines.push(t); return '#' + lines.length; };
@@ -55,9 +56,12 @@ export function writeIfc(parts, B, info) {
     return put(`IFCINDEXEDPOLYCURVE(${put(`IFCCARTESIANPOINTLIST2D((${pts}))`)},(${segs}),.F.)`);
   }
   const up = put('IFCDIRECTION((0.,0.,1.))');
-  function extrude(outer, holes, z0, z1) {
+  const d3 = v => put(`IFCDIRECTION((${v.map(num)}))`);
+  // ff: the storey's height, which its placement already carries. A part's own frame sets where the profile sits and which way it runs.
+  function extrude(outer, holes, z0, z1, xf, ff = 0) {
     const prof = holes.length ? put(`IFCARBITRARYPROFILEDEFWITHVOIDS(.AREA.,$,${outline(outer)},(${holes.map(outline)}))`) : put(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,${outline(outer)})`);
-    return put(`IFCEXTRUDEDAREASOLID(${prof},${at(z0)},${up},${num(z1 - z0)})`);
+    const base = xf ? (o => put(`IFCAXIS2PLACEMENT3D(${p3(o[0], o[1], o[2] - ff)},${d3(turn(xf, [0, 0, 1]))},${d3(turn(xf, [1, 0, 0]))})`))(at3(xf, [0, 0, z0])) : at(z0 - ff);
+    return put(`IFCEXTRUDEDAREASOLID(${prof},${base},${up},${num(z1 - z0)})`);
   }
   const shape = (type, items) => put(`IFCPRODUCTDEFINITIONSHAPE($,$,(${put(`IFCSHAPEREPRESENTATION(${body},'Body','${type}',(${items}))`)}))`);
   const styles = {};
@@ -76,7 +80,7 @@ export function writeIfc(parts, B, info) {
   for (const p of parts) {
     const s = storeys[p.level];
     if (p.kind === 'prism') {
-      const solid = extrude(p.outer, p.holes, p.z0 - s.ff, p.z1 - s.ff);
+      const solid = extrude(p.outer, p.holes, p.z0, p.z1, p.xf, s.ff);
       if (p.layer === 'stair') { const name = p.name.replace(/ tread.*/, ''); (flights[name] ||= { p: { ...p, name }, items: [] }).items.push(solid); }
       else element(p, [solid], 'SweptSolid');
     } else if (p.kind === 'dome') {

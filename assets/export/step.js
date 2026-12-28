@@ -1,6 +1,6 @@
 /* STEP (AP214). Each part is a boundary-representation solid with exact planes, cylinders and elliptical
    walls, named, colored and layered. Units: millimeters. */
-import { LAYERS, LEVEL_NAMES, start } from '../solids.js';
+import { LAYERS, LEVEL_NAMES, start, place, turn } from '../solids.js';
 
 const MM = 304.8;
 const num = v => { const s = String(+v.toFixed(7)); return /[.e]/.test(s) ? s.replace('e', 'E').replace(/^(-?\d+)E/, '$1.E') : s + '.'; };
@@ -22,20 +22,25 @@ export function writeStep(parts, info) {
     return put(`${i ? 'FACE_BOUND' : 'FACE_OUTER_BOUND'}('',${put(`EDGE_LOOP('',(${e}))`)},.T.)`);
   })}),${surface},${fwd ? '.T.' : '.F.'})`);
 
+  // A part's own frame: its points and directions carried into the building (upright parts pass through)
+  const frameOf = xf => ({ pt: (x, y, z) => pt(...place(xf, [x, y, z])), dir: (x, y, z) => dir(...turn(xf, [x, y, z])) });
+  const UPRIGHT = frameOf(null);
+
   // An axis-aligned ellipse as an entity: STEP wants the longer axis first
-  function conic(s, z) {
-    const o = pt(s.c[0], s.c[1], z);
-    if (Math.abs(s.rx - s.ry) < 1e-9) return once(`CIRCLE('',${frame(o, Z, X)},${num(s.rx * MM)})`);
+  function conic(s, z, F = UPRIGHT) {
+    const o = F.pt(s.c[0], s.c[1], z), Zf = F.dir(0, 0, 1);
+    if (Math.abs(s.rx - s.ry) < 1e-9) return once(`CIRCLE('',${frame(o, Zf, F.dir(1, 0, 0))},${num(s.rx * MM)})`);
     const wide = s.rx > s.ry;
-    return once(`ELLIPSE('',${frame(o, Z, wide ? X : dir(0, 1, 0))},${num(Math.max(s.rx, s.ry) * MM)},${num(Math.min(s.rx, s.ry) * MM)})`);
+    return once(`ELLIPSE('',${frame(o, Zf, wide ? F.dir(1, 0, 0) : F.dir(0, 1, 0))},${num(Math.max(s.rx, s.ry) * MM)},${num(Math.min(s.rx, s.ry) * MM)})`);
   }
 
   function prism(p) {
-    const faces = [], top = [], bottom = [];
+    const faces = [], top = [], bottom = [], F = frameOf(p.xf), pt = F.pt, dir = F.dir, Z = dir(0, 0, 1), X = dir(1, 0, 0), DOWN = dir(0, 0, -1);
     for (const loop of [p.outer, ...p.holes]) {
       const n = loop.length, P = loop.map(start), lo = P.map(q => vertex(pt(...q, p.z0))), hi = P.map(q => vertex(pt(...q, p.z1)));
+      const conicF = (s, z) => conic(s, z, F);
       const curve = (s, i, z) => {
-        if (s.t === 'A') return conic(s, z);
+        if (s.t === 'A') return conicF(s, z);
         const q = P[(i + 1) % n], l = Math.hypot(q[0] - P[i][0], q[1] - P[i][1]);
         return once(`LINE('',${pt(...P[i], z)},${vec(dir((q[0] - P[i][0]) / l, (q[1] - P[i][1]) / l, 0))})`);
       };
@@ -46,7 +51,7 @@ export function writeStep(parts, info) {
         const j = (i + 1) % n, o = pt(...P[i], p.z0); let surface;
         if (s.t === 'L') { const q = P[j], l = Math.hypot(q[0] - P[i][0], q[1] - P[i][1]); surface = put(`PLANE('',${frame(o, dir((q[1] - P[i][1]) / l, -(q[0] - P[i][0]) / l, 0), Z)})`); }
         else if (Math.abs(s.rx - s.ry) < 1e-9) surface = put(`CYLINDRICAL_SURFACE('',${frame(pt(...s.c, p.z0), Z, X)},${num(s.rx * MM)})`);
-        else surface = put(`SURFACE_OF_LINEAR_EXTRUSION('',${conic(s, p.z0)},${vec(Z)})`);
+        else surface = put(`SURFACE_OF_LINEAR_EXTRUSION('',${conicF(s, p.z0)},${vec(Z)})`);
         faces.push(face([[[eb[i], 1], [ev[j], 1], [et[i], 0], [ev[i], 0]]], surface, ccw(s)));
       });
       top.push(et.map(e => [e, 1])); bottom.push(eb.map(e => [e, 0]).reverse());

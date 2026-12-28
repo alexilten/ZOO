@@ -1,7 +1,7 @@
 /* What the CAD and PDF writers draw: floor plans, and the model as faces with their hidden edges. Feet. */
 import { LAYERS, points, faces } from '../solids.js';
 
-const COLOR = { slab: 8, exterior: 7, wall: 7, column: 7, glass: 4, shaft: 8, stair: 30, rail: 30, vault: 9, street: 9, mass: 9, bays: 9, room: 1, grid: 1 };   // AutoCAD color numbers
+const COLOR = { slab: 8, exterior: 7, wall: 7, column: 7, glass: 4, shaft: 8, stair: 30, rail: 30, vault: 9, street: 9, mass: 9, bays: 9, room: 1, grid: 1, trim: 8, casework: 250, lighting: 2, services: 140, site: 3 };   // AutoCAD color numbers
 export const plain = s => s.replace(/′/g, "'").replace(/″/g, '"').replace(/·/g, '-').replace(/é/g, 'e').replace(/[^\x20-\x7e]/g, '');
 
 /** A loop as CAD polyline vertices: circular arcs stay arcs (a bulge), ellipses become 3 degree chords, within 1/20 inch. */
@@ -28,6 +28,10 @@ export function planOf(parts, B, level) {
     text(z.name, x, y + .4, 1, name); text(`${z.id}  ${z.area.toLocaleString('en-US')} SF`, x, y - 1.2, .75, name);
   }
   for (const p of parts) {
+    if (p.xf) {                                          // parts in their own frame: the vault is drawn by its plan outline, the rest are overhead
+      if (p.plan && p.level === level) loop(p.plan, on(p.layer, '', 'Dashed'), 'vault');
+      continue;
+    }
     if (p.layer === 'stair' && (level === 'B' || p.z1 > -7)) loop(p.outer, on('stair'), 'stair');      // from the ground, the upper half of each flight
     if (p.level !== level) continue;
     if (p.kind === 'prism' && p.z0 < cut && p.z1 > cut) [p.outer, ...p.holes].forEach(l => loop(l, on(p.layer), p.layer));

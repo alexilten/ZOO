@@ -10,11 +10,15 @@
      { t: 'A', c: [x, y], rx, ry, a0, a1 }               an arc of a circle or an axis-aligned ellipse,
                                                          radians, at most half a turn, a1 < a0 runs clockwise
    A part is one of
-     { kind: 'prism', outer: loop, holes: [loop], z0, z1 }   outer runs counter-clockwise, holes clockwise
+     { kind: 'prism', outer: loop, holes: [loop], z0, z1, xf? }   outer runs counter-clockwise, holes clockwise.
+         xf, when given, is a right-handed unit frame { o, x, y, z }: the loop is drawn in (x, y) and extruded
+         along z, so a local point (u, v, w) sits at o + u x + v y + w z. Without it the prism stands upright.
      { kind: 'dome', c, r, h, z0 }                           half an ellipsoid, a surface with no thickness
      { kind: 'room', loop, z0, zone }                        a room outline at floor level
      { kind: 'curve', pts: [[x, y, z], ...], label }         a drawn line
    and carries level ('B' | 'G' | 'U'), layer (a key of LAYERS) and name.
+   window.BLDG_DETAIL (assets/detail.js, generated from the detailed model) adds trim, casework, lighting,
+   services and site parts, and the Rotunda's barrel vault, in the same form.
 ------------------------------------------------------------------- */
 import { ShapeUtils, Vector2 } from '../vendor/three.module.min.js';
 
@@ -32,6 +36,11 @@ export const LAYERS = {
   street:   { name: 'Street',           color: '#dfe3e5', aia: 'C-SITE',      ifc: 'IFCSLAB' },
   mass:     { name: 'Massing',          color: '#e9eced', aia: 'A-MASS',      ifc: 'IFCBUILDINGELEMENTPROXY', alpha: .25 },
   bays:     { name: 'Window bays',      color: '#9aa4a9', aia: 'A-ELEV' },
+  trim:     { name: 'Trim and mouldings', color: '#f6f3ee', aia: 'A-WALL-TRIM', ifc: 'IFCCOVERING' },
+  casework: { name: 'Casework',         color: '#2b2b2d', aia: 'A-FURN-CASE', ifc: 'IFCFURNITURE' },
+  lighting: { name: 'Lighting',         color: '#f2c66d', aia: 'E-LITE',      ifc: 'IFCLIGHTFIXTURE' },
+  services: { name: 'Services',         color: '#9aa7ae', aia: 'M-DUCT',      ifc: 'IFCBUILDINGELEMENTPROXY' },
+  site:     { name: 'Site furnishings', color: '#7f9a6a', aia: 'L-SITE',      ifc: 'IFCGEOGRAPHICELEMENT' },
   room:     { name: 'Rooms',            color: '#ef5a2f', aia: 'A-AREA',      ifc: 'IFCSPACE' },
   grid:     { name: 'Column grid',      color: '#ef5a2f', aia: 'S-GRID' }
 };
@@ -43,6 +52,9 @@ const on = (s, a) => [s.c[0] + s.rx * Math.cos(a), s.c[1] + s.ry * Math.sin(a)];
 export const start = s => s.t === 'L' ? s.a : on(s, s.a0);
 export const end = s => s.t === 'L' ? s.b : on(s, s.a1);
 export const reverse = loop => loop.map(s => s.t === 'L' ? L(s.b, s.a) : { ...s, a0: s.a1, a1: s.a0 }).reverse();
+/** Where a part's local point lands in the building. */
+export const place = (xf, [u, v, w]) => xf ? [0, 1, 2].map(k => xf.o[k] + u * xf.x[k] + v * xf.y[k] + w * xf.z[k]) : [u, v, w];
+export const turn = (xf, [u, v, w]) => xf ? [0, 1, 2].map(k => u * xf.x[k] + v * xf.y[k] + w * xf.z[k]) : [u, v, w];
 const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
 const rect = (x0, y0, x1, y1) => polyLoop([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
 const polyLoop = pts => pts.map((p, i) => L(p, pts[(i + 1) % pts.length]));
@@ -192,8 +204,10 @@ export function buildSolids(B) {
     const s = V.stair2, x1 = s.x1 - i * ((s.x1 - s.x0) / 18);
     box('B', 'stair', `Stair 2 tread ${i + 1}`, x1 - 1.25, s.y0, x1, s.y1, -1.5 - (i + 1) * .75, -1.5 - i * .75 - .1);
   }
-  // Rotunda vault
-  parts.push({ kind: 'dome', level: 'G', layer: 'vault', name: 'Rotunda vault', c: [o.cx, o.cy], r: 16.5, h: 7.5, z0: 12 });
+  // Rotunda vault: a barrel vault from the detailed model; the old dome stands in when that is not loaded
+  const detail = B.detail || globalThis.BLDG_DETAIL;
+  if (!detail || !detail.parts.some(p => p.layer === 'vault')) parts.push({ kind: 'dome', level: 'G', layer: 'vault', name: 'Rotunda vault', c: [o.cx, o.cy], r: 16.5, h: 7.5, z0: 12 });
+  if (detail) for (const d of detail.parts) parts.push({ kind: 'prism', holes: [], ...d, detail: d.layer !== 'vault' });
 
   // The White House above
   [Lv.L3, Lv.L4, Lv.L5, Lv.R].forEach(v => prism('U', 'slab', `${v.name} plate`, ground, v.ff - 1.2, v.ff, shafts));
@@ -231,13 +245,13 @@ export function faces(part, step) {
   }
   if (part.kind === 'room') return cap([part.loop], part.z0, 1, step);
   if (part.kind !== 'prism') return out;
-  const { z0, z1 } = part, loops = [part.outer, ...part.holes];
+  const { z0, z1, xf } = part, loops = [part.outer, ...part.holes];
   out.push(...cap(loops, z1, 1, step), ...cap(loops, z0, -1, step));
   for (const loop of loops) for (const s of sample(loop, step)) for (let i = 0; i + 1 < s.length; i++) {
     const a = s[i], b = s[i + 1], na = [...a.n, 0], nb = [...b.n, 0];
     out.push({ p: [[...a.p, z0], [...b.p, z0], [...b.p, z1], [...a.p, z1]], n: [na, nb, nb, na], uv: [[a.d, z0], [b.d, z0], [b.d, z1], [a.d, z1]] });
   }
-  return out;
+  return xf ? out.map(f => ({ ...f, p: f.p.map(v => place(xf, v)), n: f.n.map(v => turn(xf, v)) })) : out;
 }
 function cap(loops, z, up, step) {
   const pts = loops.map(l => points(l, step).map(p => new Vector2(p[0], p[1]))), all = pts.flat();
