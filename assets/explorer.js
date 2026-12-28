@@ -6,6 +6,7 @@
 ------------------------------------------------------------------- */
 import { createModel, VIEWS } from './model.js';
 import { mountVisit } from './visit.js';
+import { mountExport } from './export-panel.js';
 
 const B = window.BLDG;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -27,7 +28,7 @@ export function mountExplorer(root, opts = {}) {
   root.innerHTML = `
     <div class="xp-canvas"></div>
     <header class="xp-top">
-      <div class="xp-brand"><span class="caps">NUZOO</span><b>256 Grant</b><span class="caps xp-live">Explorer</span></div>
+      <div class="xp-brand"><span class="caps">NUZOO</span><b>256 Grant</b><span class="caps xp-live">Explorer</span><button class="xp-exp-open" aria-expanded="false">Export</button></div>
       <div class="seg xp-views" role="tablist">
         <button data-view="axon" class="on">Axon</button><button data-view="plan">Plan</button>
         <button data-view="section">Section A</button><button data-view="long">Section B</button>
@@ -112,6 +113,7 @@ export function mountExplorer(root, opts = {}) {
   const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 }, orbs: true, safeRight: 370,
     photos: window.SITE && { site: window.SITE, base: opts.base || '' } });
   const S = model.state;
+  mountExport(root, model, $('.xp-exp-open'));
   if (embedded) {
     model.three.renderer.domElement.addEventListener('wheel', e => {
       if (model.pov || !e.ctrlKey) return;     // plain wheel bubbles up to the deck

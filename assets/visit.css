@@ -73,3 +73,4 @@
   .xp-hud .pbar { flex-wrap: wrap; gap: 10px; }
   .xp-hud .pbar label { flex-basis: 100%; }
 }
+.xp.pov .xp-exp-open { display: none; }         /* the export panel stays shut at eye level */

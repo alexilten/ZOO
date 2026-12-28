@@ -63,7 +63,7 @@ export function createPhotoLayer({ site, base, scene, groups, W, Lv, mat, maxTex
   return {
     get shot() { return shot; }, get blend() { return blend; }, get covers() { return !!shot && fade * blend > .5; },
     byId, pins, levelOf, meshes: () => pins.flatMap(n => n.ring.visible ? [n.ring, n.dot] : []), pinOf: m => byMesh.get(m),
-    setOn(v) { on = v; style(); },
+    get on() { return on; }, setOn(v) { on = v; style(); },
     setBlend(v) { blend = v; },
     leave() { shot = null; want = 0; moving = false; style(); },
     move(p) { shot = p; want = 0; moving = true; style(); },         // fade out, walk in the model
