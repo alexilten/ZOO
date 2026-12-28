@@ -6,7 +6,7 @@
      photo      { type:'photo', title, src, cap, fit }       a picture, full bleed (fit:'contain' to letterbox)
      video      { type:'video', title, src, poster, cap }    loops while on screen
      statement  { type:'statement', title, kicker, body, cols:[[head, text]] }
-     app        { type:'app', title, app }                   a live dashboard: the Explorer, or app:'crowd'
+     app        { type:'app', title, app }                   the live Explorer; app:'crowd' opens it with the crowd on
      grid       { type:'grid', title, kicker, body, items:[{src, poster?, t, room}] }   a contact sheet; click to enlarge
      placeholder{ type:'placeholder', title, brief }         page still to be made
 ------------------------------------------------------------------- */
@@ -85,7 +85,7 @@ window.SITE = {
     },
     {
       id: 'crowd', title: 'The crowd', sub: 'Who comes, where they stop, how the day flows',
-      lede: 'A live simulation of people using 256 Grant. Choose how many come, who they are and what kind of day it is, then watch the hours pass in timelapse, with heatmaps on the floors.',
+      lede: 'A live simulation of people using 256 Grant, inside the same live model. Choose how many come, who they are and what kind of day it is, then watch the hours pass in timelapse, with heatmaps on the floors.',
       deliverable: 'Live simulation',
       pages: [
         { type: 'app', title: 'The live crowd', app: 'crowd' },

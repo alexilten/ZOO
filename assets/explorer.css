@@ -71,6 +71,12 @@
 .xp .chips button.on { background: var(--x-chip-on); color: var(--x-chip-on-ink); }
 .xp .hint { margin: 6px 0 0; color: var(--x-mute); font-size: 11.5px; line-height: 1.45; }
 
+/* Building / Live crowd */
+.xp-tabs { position: sticky; top: -6px; z-index: 2; margin: 0 -18px; padding: 12px 18px 8px; background: #fff; }
+.xp[data-mode=night] .xp-tabs { background: #181512; }
+.xp-tabs .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; background: var(--x-chip); }
+.xp-tabs .seg button { height: 30px; }
+
 /* stats */
 .xp-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; }
 .xp-stats dt { font-size: 26px; font-weight: 300; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }

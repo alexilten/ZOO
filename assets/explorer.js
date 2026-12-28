@@ -4,7 +4,7 @@
    embedded = inside the page deck: a plain wheel turns the page,
    a pinch (ctrl + wheel) zooms the model.
 ------------------------------------------------------------------- */
-import { createModel, VIEWS } from './model.js?v=9';
+import { createModel, VIEWS } from './model.js?v=10';
 import { mountVisit } from './visit.js';
 import { mountExport } from './export-panel.js';
 
@@ -41,6 +41,9 @@ export function mountExplorer(root, opts = {}) {
     </header>
 
     <aside class="xp-panel">
+      <div class="xp-tabs"><div class="seg" role="tablist" aria-label="Panel">
+        <button data-pane="building" role="tab" class="on" aria-selected="true">Building</button><button data-pane="crowd" role="tab" aria-selected="false">Live crowd</button></div></div>
+      <div data-pane-of="building">
       <section class="xp-stats">
         <div><dt data-s="area">0</dt><dd>Net sf in view</dd></div>
         <div><dt data-s="occ">0</dt><dd>Occupants</dd></div>
@@ -87,8 +90,7 @@ export function mountExplorer(root, opts = {}) {
         <h4 class="caps">Layers</h4>
         <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-city><i></i>Surrounding city</label></div><small class="aside" data-city-note></small></div>
         <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-orbs checked><i></i>Room orbs</label><small class="aside">Click one to step inside</small></div></div>
-        <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-people><i></i>People</label><output data-crowd>60% of capacity</output></div>
-          <input type="range" data-crowd-r min="0" max="1" step=".01" value=".6"></div>
+        <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-live><i></i>Live crowd</label></div><small class="aside" data-live-note></small></div>
         <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-labels><i></i>Room names</label></div></div>
       </section>
 
@@ -96,6 +98,8 @@ export function mountExplorer(root, opts = {}) {
         <div class="row h"><h4 class="caps">Rooms</h4></div>
         <div class="xp-rooms"></div>
       </section>
+      </div>
+      <div data-pane-of="crowd" hidden></div>
     </aside>
 
     <article class="xp-card" hidden></article>
@@ -115,6 +119,7 @@ export function mountExplorer(root, opts = {}) {
   const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 }, orbs: true, safeRight: 370,
     photos: window.VISIT && { site: window.VISIT, base: opts.base || '' } });
   const S = model.state;
+  let crowd = null;                                      // the live crowd (flow.js), once it has been switched on
   mountExport(root, model, $('.xp-exp-open'));
   if (embedded) {
     model.three.renderer.domElement.addEventListener('wheel', e => {
@@ -130,6 +135,7 @@ export function mountExplorer(root, opts = {}) {
     explode: v => Math.round(v * 100) + '%', upper: v => Math.round(v * 100) + '%'
   };
   function syncControls() {
+    if (crowd) $('[data-k=explode]').max = crowd.on ? 3 : 1;          // the crowd view pulls the floors further apart
     $$('input[type=range][data-k]').forEach(i => { if (document.activeElement !== i) i.value = S[i.dataset.k]; });
     $$('input[type=checkbox][data-k]').forEach(i => i.checked = S[i.dataset.k] > .5);
     $$('output[data-o]').forEach(o => o.textContent = outFmt[o.dataset.o](S[o.dataset.o]));
@@ -161,6 +167,7 @@ export function mountExplorer(root, opts = {}) {
     if (name === 'axon') Object.assign(v, { xOn: 0, yOn: 0 });
     if (name === 'elevS' || name === 'elevE') Object.assign(v, { xOn: 0, yOn: 0, cutZ: 90, explode: 0, upper: 1 });
     if (model.pov) model.exitPov();
+    if (name === 'axon' && crowd && crowd.on) return crowd.floors();
     ['xOn', 'yOn', 'xFlip', 'yFlip'].forEach(k => { if (k in v) { model.set({ [k]: v[k] }); delete v[k]; } });
     model.to(v, 1100);
     if (v.cutZ != null) keyLevel(v.cutZ < 0 ? 'B' : 'G');
@@ -170,7 +177,8 @@ export function mountExplorer(root, opts = {}) {
   /* zoom buttons */
   $$('[data-z]').forEach(b => b.addEventListener('click', () => {
     const z = b.dataset.z;
-    if (z === 'fit') model.to({ zoom: 1, tx: 0, ty: S.elev < 5 ? 25 : 0, tz: 0 }, 700);
+    if (z === 'fit' && crowd && crowd.on && S.elev > 5) crowd.floors();
+    else if (z === 'fit') model.to({ zoom: 1, tx: 0, ty: S.elev < 5 ? 25 : 0, tz: 0 }, 700);
     else model.to({ zoom: Math.max(model.city ? .16 : .45, Math.min(9, S.zoom * (z === 'in' ? 1.35 : 1 / 1.35))) }, 350);
   }));
 
@@ -185,9 +193,12 @@ export function mountExplorer(root, opts = {}) {
     legend(); rooms(); if (current) card(current);
     opts.onMode && opts.onMode(m);
   }
-  $$('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  const pickMode = m => crowd && crowd.on ? m !== model.mode && crowd.jump(m === 'day' ? 13 : 20.5) : setMode(m);      // with the crowd on, its day moves instead
+  $$('[data-mode]').forEach(b => b.addEventListener('click', () => pickMode(b.dataset.mode)));
+  clock.addEventListener('change', () => { if (crowd && crowd.on) crowd.jump(+clock.value); });
   clock.addEventListener('input', () => {
     const h = +clock.value; clockOut.textContent = hour(h);
+    if (crowd && crowd.on) return crowd.scrub(h);
     const m = h >= 18 ? 'night' : 'day';
     if (m !== model.mode) setMode(m, true); else model.setHour(h);
   });
@@ -215,10 +226,37 @@ export function mountExplorer(root, opts = {}) {
   /* layers */
   $('[data-labels]').addEventListener('change', e => model.setLabels(e.target.checked));
   $('[data-orbs]').addEventListener('change', e => model.setOrbs(e.target.checked));
-  const crowdR = $('[data-crowd-r]'), crowdO = $('[data-crowd]'), peopleT = $('[data-people]');
-  const crowd = () => { model.setCrowd(peopleT.checked ? +crowdR.value : 0); crowdO.textContent = `${Math.round(crowdR.value * 100)}% of capacity`; };
-  peopleT.addEventListener('change', crowd);
-  crowdR.addEventListener('input', () => { peopleT.checked = true; crowd(); });
+
+  /* the live crowd: off until asked for, and fetched the first time */
+  const liveT = $('[data-live]'), liveNote = $('[data-live-note]'), LIVE = 'Visitors moving through the day';
+  liveNote.textContent = LIVE;
+  let crowdLoad = null, crowdWant = false;
+  function pane(name) {
+    $$('[data-pane]').forEach(b => { const y = b.dataset.pane === name; b.classList.toggle('on', y); b.setAttribute('aria-selected', y); });
+    $$('[data-pane-of]').forEach(d => d.hidden = d.dataset.paneOf !== name);
+    $('.xp-panel').scrollTop = 0;
+  }
+  /** on, what to start with ({ day, peak, at, heat }), and whether to open the crowd's panel. */
+  async function setCrowd(on, start = {}, show = false) {
+    crowdWant = liveT.checked = on;
+    if (on) {
+      liveNote.textContent = 'Loading…';
+      try {
+        crowdLoad ||= import('./flow.js?v=10').then(m => m.mountCrowd({ root, model, embedded, pane: $('[data-pane-of=crowd]'),
+          setMode: m => setMode(m, true), clock: h => { if (document.activeElement !== clock || clock.value !== String(h)) clock.value = h; clockOut.textContent = hour(h); },
+          off: () => setCrowd(false), changed: () => { syncControls(); if (current) card(current); } }));
+        crowd = await crowdLoad;
+      } catch (e) { console.error(e); crowdLoad = null; liveT.checked = crowdWant = false; liveNote.textContent = 'Could not load. Try again.'; return; }
+      liveNote.textContent = LIVE;
+      if (!crowdWant) return;
+      crowd.start({ at: +clock.value, ...start });
+      if (show) pane('crowd');
+    } else { if (crowd) crowd.stop(); pane('building'); }
+  }
+  liveT.addEventListener('change', () => setCrowd(liveT.checked));
+  $$('[data-pane]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.pane === 'crowd' && !(crowd && crowd.on)) setCrowd(true, {}, true); else pane(b.dataset.pane);
+  }));
 
   /* surrounding city: off until asked for; pull back to take it in, and return on the way out */
   const cityT = $('[data-city]'), cityNote = $('[data-city-note]'), CITY_ZOOM = .5;
@@ -232,7 +270,8 @@ export function mountExplorer(root, opts = {}) {
       try { await model.setCity(true); cityNote.textContent = CREDIT; }
       catch { cityT.checked = false; root.classList.remove('city'); model.setCity(false); cityNote.textContent = 'Could not load. Try again.'; return; }
       if (!cityT.checked) return;
-      if (!model.pov && S.elev > 14 && S.zoom > CITY_ZOOM && S.zoom <= 1.2) { cityBack = S.zoom; model.to({ zoom: CITY_ZOOM }, 1400); }
+      if (crowd && crowd.on && !model.pov && S.explode > .1) { cityBack = 1; crowd.floors('G', 1400, { zoom: CITY_ZOOM }); }       // the city only stands around a whole building
+      else if (!model.pov && S.elev > 14 && S.zoom > CITY_ZOOM && S.zoom <= 1.2) { cityBack = S.zoom; model.to({ zoom: CITY_ZOOM }, 1400); }
     } else {
       model.setCity(false); cityNote.textContent = NOTE;
       if (!model.pov && (S.zoom < .45 || (cityBack && Math.abs(S.zoom - CITY_ZOOM) < .02))) model.to({ zoom: cityBack || 1 }, 900);
@@ -291,7 +330,8 @@ export function mountExplorer(root, opts = {}) {
     const z = B.zones.find(z => z.id === id); if (!z) return;
     // make sure the room can be seen: cut to its level
     const need = z.level === 'B' ? -8 : 7, extra = {};
-    if ((z.level === 'B' && S.cutZ > -1) || (z.level === 'G' && (S.cutZ > 14 || S.cutZ < 0))) Object.assign(extra, { cutZ: need, upper: 0 });
+    const apart = z.level === 'B' && S.explode > 1;                      // already in plain view
+    if ((z.level === 'B' && S.cutZ > -1 && !apart) || (z.level === 'G' && (S.cutZ > 14 || S.cutZ < 0))) Object.assign(extra, { cutZ: need, upper: 0 });
     keyLevel(z.level);
     model.select(id);
     if (fly) model.focus(id, 1000, extra); else if (extra.cutZ != null) model.to(extra, 700);
@@ -321,6 +361,7 @@ export function mountExplorer(root, opts = {}) {
         <div><dt>${esc(z.ceil)}</dt><dd>Ceiling</dd></div>
         <div><dt>${z.occ || '–'}</dt><dd>Occupants</dd></div>
       </dl>
+      ${crowd && crowd.on ? crowd.card(z) : ''}
       <div class="use ${night ? '' : 'now'}"><span class="caps">Day · 9–6</span><p>${esc(z.day)}</p></div>
       <div class="use ${night ? 'now' : ''}"><span class="caps">After Dark · 6–12</span><p>${esc(z.night)}</p></div>
       ${z.id !== 'B9' ? `<button class="enter" data-enter="${z.id}">Step inside <span>→</span></button>` : ''}
@@ -428,14 +469,15 @@ export function mountExplorer(root, opts = {}) {
       if (e.target.closest('input')) return;
       const k = e.key.toLowerCase();
       if (k === '1') view('axon'); else if (k === '2') view('plan'); else if (k === '3') view('section'); else if (k === '4') view('long');
-      else if (k === 'd') setMode('day'); else if (k === 'n') setMode('night');
+      else if (k === 'd') pickMode('day'); else if (k === 'n') pickMode('night');
+      else if (k === 'p') setCrowd(!(crowd && crowd.on), {}, true);
       else if (k === 'c') setCity(!cityT.checked);
       else if (k === 'escape') { model.select(null); $('.xp-lightbox').hidden = true; }
     });
   }
 
   keyLevel('G'); legend(); rooms(); syncControls(); setMode('day');
-  return { model, view, setMode, openRoom, openPhoto: id => model.enterPhoto(id), visit, setCity };
+  return { model, view, setMode, openRoom, openPhoto: id => model.enterPhoto(id), visit, setCity, setCrowd, get crowd() { return crowd; } };
 }
 
 function centroidOf(poly) {
