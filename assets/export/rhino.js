@@ -22,6 +22,15 @@ export async function write3dm(parts, B, info, loader = load) {
     return c;
   }
   const curve = (loop, z = 0) => {
+    const s0 = loop[0], whole = loop.every(s => s.t === 'A' && s.c[0] === s0.c[0] && s.c[1] === s0.c[1] && s.rx === s0.rx && s.ry === s0.ry) && s0.rx === s0.ry
+      && Math.abs(Math.abs(loop.reduce((t, s) => t + s.a1 - s.a0, 0)) - 2 * Math.PI) < 1e-9;
+    if (whole) {                                          // a whole circle (a pipe, a post): one closed curve, so no seams to misjudge
+      const g = Math.sign(s0.a1 - s0.a0), w = Math.SQRT1_2;
+      return nurbs(Array.from({ length: 9 }, (_, i) => {
+        const a = s0.a0 + g * i * Math.PI / 4, k = i % 2 ? 1 / w : 1;
+        return i === 8 ? [s0.c[0] + s0.rx * Math.cos(s0.a0), s0.c[1] + s0.ry * Math.sin(s0.a0), z, 1] : [s0.c[0] + s0.rx * k * Math.cos(a), s0.c[1] + s0.ry * k * Math.sin(a), z, i % 2 ? w : 1];
+      }));
+    }
     const pc = new R.PolyCurve();
     loop.forEach((s, j) => {
       if (s.t === 'L') { pc.append(new R.Line(pt(s.a[0], s.a[1], z), pt(s.b[0], s.b[1], z))); return; }
@@ -55,10 +64,23 @@ export async function write3dm(parts, B, info, loader = load) {
 
   for (const p of parts) {
     if (p.kind === 'prism') {
-      const plane = R.Plane.createFromNormal(pt(0, 0, p.z0), new R.Vector3d(0, 0, 1));
-      const e = R.Extrusion.create(curve(p.outer), plane, p.z1 - p.z0, true);
-      p.holes.forEach(h => { if (!e.addInnerProfile(curve(h))) throw new Error(`Rhino export: opening failed in ${p.name}`); });
-      const brep = e.toBrep(true);
+      // built upright, then moved into place (and into its own frame, when it has one). openNURBS misjudges small
+      // round profiles that pass close to the plane's origin, so a part that fails is tried again about its own centre
+      const ends = p.outer.map(start), mid = [0, 1].map(k => (Math.min(...ends.map(q => q[k])) + Math.max(...ends.map(q => q[k]))) / 2);
+      const make = ([ox, oy]) => {
+        const move = l => ox || oy ? l.map(s => s.t === 'L' ? { ...s, a: [s.a[0] - ox, s.a[1] - oy], b: [s.b[0] - ox, s.b[1] - oy] } : { ...s, c: [s.c[0] - ox, s.c[1] - oy] }) : l;
+        const e = R.Extrusion.create(curve(move(p.outer)), R.Plane.createFromNormal(pt(0, 0, 0), new R.Vector3d(0, 0, 1)), p.z1 - p.z0, true);
+        p.holes.forEach(h => { if (!e.addInnerProfile(curve(move(h)))) throw new Error(`Rhino export: opening failed in ${p.name}`); });
+        const brep = e.toBrep(true);
+        if (!brep) return brep;
+        const t = new R.Transform(1), { o, x, y, z } = p.xf || { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+        [x, y, z].forEach((v, j) => v.forEach((c, i) => { t[`M${i}${j}`] = c; }));
+        [0, 1, 2].forEach(i => { t[`M${i}3`] = o[i] + ox * x[i] + oy * y[i] + p.z0 * z[i]; });
+        brep.transform(t);
+        return brep;
+      };
+      let brep = make([0, 0]);
+      if (!brep || !brep.isSolid || !brep.isValid) brep = make(mid);
       if (!brep || !brep.isSolid || !brep.isValid) throw new Error(`Rhino export: ${p.name} is not a closed solid`);
       add(brep, p);
     } else if (p.kind === 'dome') {

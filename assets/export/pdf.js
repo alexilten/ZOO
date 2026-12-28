@@ -6,9 +6,10 @@ const W = 2592, H = 1728, S = 9;                             // points; 1/8 inch
 const AW = '278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584'.split(' ').map(Number);
 const STYLE = {   // fill, stroke, line width, dash
   room: [null, '#ffffff', .5], slab: [null, '#8d9499', .75], open: ['#ffffff', '#5d656b', .75, '9 5'], stair: ['#ffffff', '#8d9499', .5], vault: [null, '#8d9499', .5, '9 5'],
-  exterior: ['#1d1d1f', null], wall: ['#1d1d1f', null], column: ['#1d1d1f', null], shaft: ['#c9ced1', '#1d1d1f', .75], glass: ['#3ea3c6', '#3ea3c6', .5], rail: ['#5d656b', null]
+  exterior: ['#1d1d1f', null], wall: ['#1d1d1f', null], column: ['#1d1d1f', null], shaft: ['#c9ced1', '#1d1d1f', .75], glass: ['#3ea3c6', '#3ea3c6', .5], rail: ['#5d656b', null],
+  trim: ['#ffffff', '#5d656b', .25], casework: ['#5d656b', null], lighting: [null, '#c99a3a', .25], services: [null, '#8d9499', .25, '4 3'], site: ['#dfe7d6', '#7f9a6a', .25]
 };
-const ORDER = ['slab', 'room', 'open', 'stair', 'rail', 'glass', 'vault', 'shaft', 'wall', 'exterior', 'column'];
+const ORDER = ['slab', 'room', 'open', 'site', 'stair', 'casework', 'rail', 'glass', 'vault', 'shaft', 'wall', 'trim', 'exterior', 'column', 'services', 'lighting'];
 const f = v => +v.toFixed(3), esc = s => s.replace(/[\\()]/g, '\\$&');
 const rgb = (c, tint = 0) => [1, 3, 5].map(i => { const v = parseInt(c.slice(i, i + 2), 16) / 255; return f(v + (1 - v) * tint); }).join(' ');
 

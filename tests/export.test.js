@@ -1,6 +1,6 @@
 /* Checks on the solids and the exports. Run: node tests/export.test.js */
 globalThis.window = globalThis;
-require('../assets/building.js');
+require('../assets/building.js'); require('../assets/detail.js');
 let failed = 0;
 const check = (name, ok, got = '') => { console.log(`${ok ? 'pass' : 'FAIL'}  ${name}${got === '' ? '' : ': ' + got}`); if (!ok) failed++; };
 
