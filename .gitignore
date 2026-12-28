@@ -1,2 +1,4 @@
 .DS_Store
 .vercel
+scripts/context/work
+__pycache__/

@@ -4,7 +4,7 @@
    embedded = inside the page deck: a plain wheel turns the page,
    a pinch (ctrl + wheel) zooms the model.
 ------------------------------------------------------------------- */
-import { createModel, VIEWS } from './model.js';
+import { createModel, VIEWS } from './model.js?v=6';
 
 const B = window.BLDG;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -83,6 +83,7 @@ export function mountExplorer(root, opts = {}) {
 
       <section>
         <h4 class="caps">Layers</h4>
+        <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-city><i></i>Surrounding city</label></div><small class="aside" data-city-note></small></div>
         <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-orbs checked><i></i>Room orbs</label><small class="aside">Click one to step inside</small></div></div>
         <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-people><i></i>People</label><output data-crowd>60% of capacity</output></div>
           <input type="range" data-crowd-r min="0" max="1" step=".01" value=".6"></div>
@@ -114,7 +115,7 @@ export function mountExplorer(root, opts = {}) {
     model.three.renderer.domElement.addEventListener('wheel', e => {
       if (model.pov || !e.ctrlKey) return;     // plain wheel bubbles up to the deck
       e.preventDefault(); e.stopPropagation();
-      model.set({ zoom: Math.max(.45, Math.min(9, S.zoom * Math.exp(-e.deltaY * .01))) });
+      model.set({ zoom: Math.max(model.city ? .16 : .45, Math.min(9, S.zoom * Math.exp(-e.deltaY * .01))) });
     }, { passive: false });
   }
 
@@ -165,7 +166,7 @@ export function mountExplorer(root, opts = {}) {
   $$('[data-z]').forEach(b => b.addEventListener('click', () => {
     const z = b.dataset.z;
     if (z === 'fit') model.to({ zoom: 1, tx: 0, ty: S.elev < 5 ? 25 : 0, tz: 0 }, 700);
-    else model.to({ zoom: Math.max(.45, Math.min(9, S.zoom * (z === 'in' ? 1.35 : 1 / 1.35))) }, 350);
+    else model.to({ zoom: Math.max(model.city ? .16 : .45, Math.min(9, S.zoom * (z === 'in' ? 1.35 : 1 / 1.35))) }, 350);
   }));
 
   /* day / after dark */
@@ -212,6 +213,27 @@ export function mountExplorer(root, opts = {}) {
   const crowd = () => { model.setCrowd(peopleT.checked ? +crowdR.value : 0); crowdO.textContent = `${Math.round(crowdR.value * 100)}% of capacity`; };
   peopleT.addEventListener('change', crowd);
   crowdR.addEventListener('input', () => { peopleT.checked = true; crowd(); });
+
+  /* surrounding city: off until asked for; pull back to take it in, and return on the way out */
+  const cityT = $('[data-city]'), cityNote = $('[data-city-note]'), CITY_ZOOM = .5;
+  const NOTE = 'Real blocks and heights around the site', CREDIT = 'Data © OpenStreetMap contributors, USGS lidar. Windows are illustrative.';
+  cityNote.textContent = NOTE;
+  let cityBack = null;
+  async function setCity(on) {
+    cityT.checked = on; root.classList.toggle('city', on);
+    if (on) {
+      cityNote.textContent = 'Loading…';
+      try { await model.setCity(true); cityNote.textContent = CREDIT; }
+      catch { cityT.checked = false; root.classList.remove('city'); model.setCity(false); cityNote.textContent = 'Could not load. Try again.'; return; }
+      if (!cityT.checked) return;
+      if (!model.pov && S.elev > 14 && S.zoom > CITY_ZOOM && S.zoom <= 1.2) { cityBack = S.zoom; model.to({ zoom: CITY_ZOOM }, 1400); }
+    } else {
+      model.setCity(false); cityNote.textContent = NOTE;
+      if (!model.pov && (S.zoom < .45 || (cityBack && Math.abs(S.zoom - CITY_ZOOM) < .02))) model.to({ zoom: cityBack || 1 }, 900);
+      cityBack = null;
+    }
+  }
+  cityT.addEventListener('change', () => setCity(cityT.checked));
 
   /* eye level */
   const hud = $('.xp-hud');
@@ -386,12 +408,13 @@ export function mountExplorer(root, opts = {}) {
       const k = e.key.toLowerCase();
       if (k === '1') view('axon'); else if (k === '2') view('plan'); else if (k === '3') view('section'); else if (k === '4') view('long');
       else if (k === 'd') setMode('day'); else if (k === 'n') setMode('night');
+      else if (k === 'c') setCity(!cityT.checked);
       else if (k === 'escape') { model.select(null); $('.xp-lightbox').hidden = true; }
     });
   }
 
   keyLevel('G'); legend(); rooms(); syncControls(); setMode('day');
-  return { model, view, setMode, openRoom };
+  return { model, view, setMode, openRoom, setCity };
 }
 
 function centroidOf(poly) {

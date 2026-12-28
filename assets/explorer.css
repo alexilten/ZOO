@@ -183,6 +183,10 @@
 .mlbl.street, .mlbl.level { background: none; box-shadow: none; padding: 0; pointer-events: none !important;
   font-size: 10px; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; color: #8e989d; }
 .mlbl.level { color: #ef5a2f; }
+.mlbl.city { padding: 3px 7px; pointer-events: none !important; font-size: 10px; font-weight: 500; letter-spacing: .04em; color: #5d676c; }
+.mlbl.city.mark { color: #1d1d1f; }
+[data-theme=dark] .mlbl.city { color: #b9ad9f; }
+[data-theme=dark] .mlbl.city.mark { color: #f3ece3; }
 [data-theme=dark] .mlbl.street, [data-theme=dark] .mlbl.level { background: none; box-shadow: none; }
 
 @media (max-width: 900px) {
