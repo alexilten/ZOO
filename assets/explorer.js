@@ -4,7 +4,9 @@
    embedded = inside the page deck: a plain wheel turns the page,
    a pinch (ctrl + wheel) zooms the model.
 ------------------------------------------------------------------- */
-import { createModel, VIEWS } from './model.js?v=6';
+import { createModel, VIEWS } from './model.js?v=8';
+import { mountVisit } from './visit.js';
+import { mountExport } from './export-panel.js';
 
 const B = window.BLDG;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,7 +28,7 @@ export function mountExplorer(root, opts = {}) {
   root.innerHTML = `
     <div class="xp-canvas"></div>
     <header class="xp-top">
-      <div class="xp-brand"><span class="caps">NUZOO</span><b>256 Grant</b><span class="caps xp-live">Explorer</span></div>
+      <div class="xp-brand"><span class="caps">NUZOO</span><b>256 Grant</b><span class="caps xp-live">Explorer</span><button class="xp-exp-open" aria-expanded="false">Export</button></div>
       <div class="seg xp-views" role="tablist">
         <button data-view="axon" class="on">Axon</button><button data-view="plan">Plan</button>
         <button data-view="section">Section A</button><button data-view="long">Section B</button>
@@ -109,8 +111,10 @@ export function mountExplorer(root, opts = {}) {
     <div class="xp-lightbox" hidden></div>`;
 
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
-  const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 }, orbs: true, safeRight: 370 });
+  const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 }, orbs: true, safeRight: 370,
+    photos: window.VISIT && { site: window.VISIT, base: opts.base || '' } });
   const S = model.state;
+  mountExport(root, model, $('.xp-exp-open'));
   if (embedded) {
     model.three.renderer.domElement.addEventListener('wheel', e => {
       if (model.pov || !e.ctrlKey) return;     // plain wheel bubbles up to the deck
@@ -250,7 +254,8 @@ export function mountExplorer(root, opts = {}) {
     if (kpLevel !== z.level) keyLevel(z.level);
     current = z; rooms(); keyZones();
   });
-  model.on('povmove', p => drawYou(p));
+  model.on('povmove', p => drawYou(model.photo && !model.photo.at ? null : p));
+  const visit = window.VISIT ? mountVisit({ root, model, base: opts.base || '', openRoom: id => openRoom(id, true) }) : null;
 
   /* rooms list */
   function rooms() {
@@ -308,6 +313,7 @@ export function mountExplorer(root, opts = {}) {
       <div class="use ${night ? '' : 'now'}"><span class="caps">Day · 9–6</span><p>${esc(z.day)}</p></div>
       <div class="use ${night ? 'now' : ''}"><span class="caps">After Dark · 6–12</span><p>${esc(z.night)}</p></div>
       ${z.id !== 'B9' ? `<button class="enter" data-enter="${z.id}">Step inside <span>→</span></button>` : ''}
+      ${visit ? visit.card(z) : ''}
       ${z.tech ? `<p class="tech"><span class="caps">Encounter / tech</span>${esc(z.tech)}</p>` : ''}
       ${z.verify ? `<p class="verify"><span class="caps">Field verify</span>${esc(z.verify)}</p>` : ''}
       ${media.length ? `<div class="strip">${media.map((m, i) => `<button data-media="${i}" title="${m.cap}">${m.t === 'img'
@@ -331,6 +337,7 @@ export function mountExplorer(root, opts = {}) {
   svg.innerHTML = `
     <g class="kz"></g>
     <polygon class="kp-out" points=""></polygon>
+    <g class="kphotos"></g>
     <g class="kcut"><line class="ky" x1="-70" x2="230"/><rect class="kyh" x="-70" width="300" height="8"/>
       <line class="kx" y1="-22" y2="150"/><rect class="kxh" y="-22" width="8" height="172"/></g>
     <g class="you" style="display:none"><path d="M0 0 L-9 -16 A18 18 0 0 1 9 -16 Z"/><circle r="2.6"/></g>
@@ -346,6 +353,7 @@ export function mountExplorer(root, opts = {}) {
     const g = svg.querySelector('.kz');
     g.innerHTML = B.zones.filter(z => z.level === kpLevel).map(z =>
       `<polygon data-room="${z.id}" class="${current && current.id === z.id ? 'on' : ''}" points="${P(z.poly)}" style="fill:${model.zoneColor(z)}"><title>${esc(z.name)}</title></polygon>`).join('');
+    if (visit) svg.querySelector('.kphotos').innerHTML = visit.plan(kpLevel);
   }
   function drawKeyCuts() {
     const yy = 111.3 - S.cutY, xx = S.cutX;
@@ -414,7 +422,7 @@ export function mountExplorer(root, opts = {}) {
   }
 
   keyLevel('G'); legend(); rooms(); syncControls(); setMode('day');
-  return { model, view, setMode, openRoom, setCity };
+  return { model, view, setMode, openRoom, openPhoto: id => model.enterPhoto(id), visit, setCity };
 }
 
 function centroidOf(poly) {
