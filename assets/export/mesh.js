@@ -5,7 +5,7 @@ import { LAYERS, LEVEL_NAMES, faces, triangles } from '../solids.js';
 
 const M = .3048;
 const yUp = ([x, y, z], k = 1) => [x * k, z * k, -y * k];
-const solidParts = parts => parts.filter(p => p.kind !== 'curve').map(p => p.kind === 'room' ? { ...p, z0: p.z0 + .08 } : p);   // room colors sit just above the slab
+const solidParts = parts => parts.filter(p => p.kind !== 'curve').map(p => p.kind === 'room' ? { ...p, z0: p.z0 + .08, ...(p.pieces && { pieces: p.pieces.map(q => ({ ...q, z0: q.z0 + .08 })) }) } : p);   // room colors sit just above the slab
 const look = (p, B) => p.kind === 'room'
   ? { name: `Room ${B.cats[p.zone.cat].name}`, color: B.cats[p.zone.cat].color, alpha: 1 }
   : { name: LAYERS[p.layer].name, color: LAYERS[p.layer].color, alpha: LAYERS[p.layer].alpha || 1 };

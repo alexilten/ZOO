@@ -27,7 +27,8 @@ export function writeIfc(parts, B, info) {
   const metre = put('IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.)'), m2 = put('IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)'), m3 = put('IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)');
   const unit = (type, name, dims, k, base) => put(`IFCCONVERSIONBASEDUNIT(${put(`IFCDIMENSIONALEXPONENTS(${dims},0,0,0,0,0,0)`)},.${type}.,'${name}',${put(`IFCMEASUREWITHUNIT(IFCRATIOMEASURE(${k}),${base})`)})`);
   const units = put(`IFCUNITASSIGNMENT((${[unit('LENGTHUNIT', 'FOOT', 1, .3048, metre), unit('AREAUNIT', 'SQUARE FOOT', 2, .09290304, m2), unit('VOLUMEUNIT', 'CUBIC FOOT', 3, .028316846592, m3), put('IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)')]}))`);
-  const ctx = put(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,${at(0)},$)`);
+  const north = B.geo ? put(`IFCDIRECTION((${num(Math.cos(B.geo.bearingX * Math.PI / 180))},${num(Math.cos(B.geo.bearingY * Math.PI / 180))}))`) : '$';
+  const ctx = put(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-5,${at(0)},${north})`);
   const body = put(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,${ctx},$,.MODEL_VIEW.,$)`);
   const project = put(`IFCPROJECT(${guid('project')},$,${str(info.title)},${str(info.note)},$,$,$,(${ctx}),${units})`);
   const world = place(null, 0), sitePl = place(world, 0), bldgPl = place(sitePl, 0);
@@ -88,7 +89,7 @@ export function writeIfc(parts, B, info) {
       element(p, [put(`IFCTRIANGULATEDFACESET(${put(`IFCCARTESIANPOINTLIST3D((${[...keys.keys()]}))`)},$,.F.,(${idx}),$)`)], 'Tessellation');
     } else if (p.kind === 'room') {
       const z = p.zone, l = B.levels[z.level], h = z.level === 'G' ? l.ceil : l.ceil - l.ff;
-      const solid = paint(extrude(p.loop, [], 0, h), B.cats[z.cat].color, .3);
+      const solid = paint(extrude(p.loop, [], z.level === 'G' ? p.z0 : 0, h), B.cats[z.cat].color, .3);
       const id = put(`IFCSPACE(${guid('room' + z.id)},$,${str(z.id)},${str(z.day)},${str(B.cats[z.cat].name)},${place(s.pl, 0)},${shape('SweptSolid', [solid])},${str(z.name)},.ELEMENT.,.INTERNAL.,$)`);
       s.rooms.push(id);
       const text = { Program: B.cats[z.cat].name, Ceiling: z.ceil, Day: z.day, 'After Dark': z.night, Tech: z.tech, 'Field verify': z.verify };

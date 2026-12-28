@@ -33,7 +33,8 @@ function page(plan, info) {
   text(`1/8" = 1'-0" at 36 x 24.  ${info.note}  ${info.date.toISOString().slice(0, 10)}`, 48, 52, 12);
   const bx = W - 560; o.push('.75 w'); [0, 10, 20, 40].forEach((v, i, a) => { text(String(v), bx + v * S, 88, 10, 'F1', true); if (i) o.push(`${bx + a[i - 1] * S} 70 ${(v - a[i - 1]) * S} 9 re ${i % 2 ? 'B' : 'S'}`); });
   text('feet', bx + 40 * S + 14, 70, 10);
-  const nx = W - 80; o.push(`${nx} 104 m ${nx - 10} 66 l ${nx} 74 l ${nx + 10} 66 l h f`); text('N', nx, 48, 14, 'F2', true);
+  const nx = W - 80; const nt = (info.bearingY || 0) * Math.PI / 180, nc = Math.cos(nt).toFixed(4), ns = Math.sin(nt).toFixed(4);   // true north, counted back from the sheet's up direction
+  o.push(`q ${nc} ${ns} ${-ns} ${nc} ${nx} 87 cm 0 19 m -10 -19 l 0 -11 l 10 -19 l h f Q`); text('N', nx, 48, 14, 'F2', true);
   return o.join('\n');
 }
 

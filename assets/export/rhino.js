@@ -95,7 +95,7 @@ export async function write3dm(parts, B, info, loader = load) {
     } else if (p.kind === 'room') {
       const z = p.zone, color = B.cats[z.cat].color;
       const text = { Room: z.id, Name: z.name, 'Net sf (schedule)': z.area, Ceiling: z.ceil, Occupants: z.occ, Program: B.cats[z.cat].name, Day: z.day, 'After Dark': z.night, Tech: z.tech, 'Field verify': z.verify };
-      add(curve(p.loop, p.z0), p, { color, text });
+      (p.pieces || [p]).forEach(q => add(curve(q.loop, q.z0), p, { color, text }));
       const xs = p.loop.map(s => s.t === 'L' ? s.a : [s.c[0] + s.rx * Math.cos(s.a0), s.c[1] + s.ry * Math.sin(s.a0)]);
       const at = z.eye ? z.eye.at : [0, 1].map(i => xs.reduce((t, q) => t + q[i], 0) / xs.length);
       add(new R.TextDot(`${z.id} ${z.name}`, pt(at[0], at[1], p.z0)), p, { color });

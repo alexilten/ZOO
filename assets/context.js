@@ -15,7 +15,7 @@ const THEME = {
   night: { ground: '#1a1816', road: '#100f0e', line: '#3b3630', park: '#1c211a', rail: '#38322c', wall: '#2a2622', edge: '#a08d78', edgeA: .3, poche: '#6b5c4d', tree: '#2c3328', win: '#141210', winA: .75, lit: 1 }
 };
 
-export function createCity({ CX, CY, W, planes, hole, corner, outline, renderer, sun }) {
+export function createCity({ CX, CY, W, planes, hole, corner, outline, height = 85, renderer, sun }) {
   const group = new THREE.Group();
   const [RX0, RY0, RX1, RY1] = D.rect, N = D.b.length;
   const front = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e6);        // clears the foreground in elevations
@@ -207,7 +207,7 @@ export function createCity({ CX, CY, W, planes, hole, corner, outline, renderer,
     mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = depth;
     group.add(mesh, cap, lines);
     // the site's own building throws a shadow too, without being drawn here
-    const sh = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x - CX, y - CY))), { depth: 85, bevelEnabled: false }); sh.rotateX(-Math.PI / 2);
+    const sh = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x - CX, y - CY))), { depth: height, bevelEnabled: false }); sh.rotateX(-Math.PI / 2);
     const n = sh.attributes.position.count; sh.setAttribute('aB', new THREE.Float32BufferAttribute(new Float32Array(n), 1)); sh.setAttribute('aG', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
     const ghost = new THREE.Mesh(sh, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     ghost.castShadow = true; ghost.customDepthMaterial = always(patch(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'solid')); group.add(ghost);
@@ -249,8 +249,7 @@ export function createCity({ CX, CY, W, planes, hole, corner, outline, renderer,
 
   /* one shadow map, redrawn only when the city or the cut changes; nothing outside this layer takes a shadow */
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-  sun.position.multiplyScalar(8);
-  Object.assign(sun.shadow.camera, { left: -1900, right: 1900, top: 1500, bottom: -1500, near: 200, far: 6500 }); sun.shadow.camera.updateProjectionMatrix();
+  Object.assign(sun.shadow.camera, { left: -2000, right: 2000, top: 1950, bottom: -1950, near: 200, far: 6000 }); sun.shadow.camera.updateProjectionMatrix();
   const sm = Math.min(small ? 2048 : 4096, renderer.capabilities.maxTextureSize); sun.shadow.mapSize.set(sm, sm); sun.shadow.bias = -.0006; sun.shadow.normalBias = 1.2; sun.shadow.radius = 2;
   let lastCut = null;
 
@@ -260,6 +259,7 @@ export function createCity({ CX, CY, W, planes, hole, corner, outline, renderer,
     group, groundAt, labels: D.labels,
     show(v) { target = v ? 1 : 0; },
     get on() { return target > 0; },
+    sunMoved() { renderer.shadowMap.needsUpdate = true; },
     standing: i => i == null || goal[i] > 0,
     theme(mode, bg) {
       const t = THEME[mode];

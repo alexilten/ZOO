@@ -32,7 +32,7 @@ const BASE = '256-grant';
 const NOTE = '256 Grant Avenue, traced from the SD set. Dimensions approximate, field verify.';
 
 async function files(k, B, parts, opts) {
-  const info = { title: '256 Grant', note: NOTE, date: opts.date || new Date() };
+  const info = { title: '256 Grant', note: NOTE, date: opts.date || new Date(), bearingY: B.geo && B.geo.bearingY };
   if (k === '3dm') return { [`${BASE}.3dm`]: await write3dm(parts, B, info, opts.rhino) };
   if (k === 'step') return { [`${BASE}.step`]: writeStep(parts, info) };
   if (k === 'ifc') return { [`${BASE}.ifc`]: writeIfc(parts, B, info) };

@@ -4,7 +4,7 @@
    embedded = inside the page deck: a plain wheel turns the page,
    a pinch (ctrl + wheel) zooms the model.
 ------------------------------------------------------------------- */
-import { createModel, VIEWS } from './model.js?v=8';
+import { createModel, VIEWS } from './model.js?v=9';
 import { mountVisit } from './visit.js';
 import { mountExport } from './export-panel.js';
 
@@ -36,7 +36,7 @@ export function mountExplorer(root, opts = {}) {
       </div>
       <div class="xp-time">
         <div class="seg xp-mode"><button data-mode="day" class="on">Day</button><button data-mode="night">After Dark</button></div>
-        <label class="xp-clock"><input type="range" min="9" max="24" step=".25" value="13" aria-label="Time of day"><span>1:00 pm</span></label>
+        <label class="xp-clock" title="Daylight follows the real sun at this corner on an equinox day"><input type="range" min="9" max="24" step=".25" value="13" aria-label="Time of day"><span>1:00 pm</span></label>
       </div>
     </header>
 
@@ -58,12 +58,12 @@ export function mountExplorer(root, opts = {}) {
         <div class="ctl">
           <div class="row"><label class="tog"><input type="checkbox" data-k="yOn"><i></i>Section A-A <small>east–west</small></label><output data-o="cutY"></output></div>
           <input type="range" data-k="cutY" min="2" max="110" step=".25">
-          <div class="row sub"><span>Looking</span><button class="mini" data-flip="yFlip">north</button></div>
+          <div class="row sub"><span>Looking</span><button class="mini" data-flip="yFlip">south</button></div>
         </div>
         <div class="ctl">
           <div class="row"><label class="tog"><input type="checkbox" data-k="xOn"><i></i>Section B-B <small>north–south</small></label><output data-o="cutX"></output></div>
           <input type="range" data-k="cutX" min="2" max="214" step=".25">
-          <div class="row sub"><span>Looking</span><button class="mini" data-flip="xFlip">west</button></div>
+          <div class="row sub"><span>Looking</span><button class="mini" data-flip="xFlip">east</button></div>
         </div>
         <div class="ctl two">
           <div><div class="row"><span>Explode</span><output data-o="explode"></output></div><input type="range" data-k="explode" min="0" max="1" step=".01"></div>
@@ -107,6 +107,7 @@ export function mountExplorer(root, opts = {}) {
       <button data-exit>Back to the model</button></div>
     </div>
     <div class="xp-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view">⤢</button></div>
+    <div class="xp-north" title="True north"><svg viewBox="-20 -20 40 40" role="img" aria-label="True north"><g><path d="M0 -13 L5.5 7 L0 3.6 L-5.5 7 Z"/></g></svg><span>N</span></div>
     <div class="xp-foot">Traced from the SD set, December 2026. Dimensions approximate, field verify.</div>
     <div class="xp-lightbox" hidden></div>`;
 
@@ -125,17 +126,17 @@ export function mountExplorer(root, opts = {}) {
 
   /* ---------- controls ---------- */
   const outFmt = {
-    cutZ: v => v >= 85 ? 'Roof' : ft(v), cutY: v => `${ft(v).slice(1)} N`, cutX: v => `${ft(v).slice(1)} E`,
+    cutZ: v => v >= 90 ? 'Roof' : ft(v), cutY: v => `${ft(v).slice(1)} S`, cutX: v => `${ft(v).slice(1)} W`,
     explode: v => Math.round(v * 100) + '%', upper: v => Math.round(v * 100) + '%'
   };
   function syncControls() {
     $$('input[type=range][data-k]').forEach(i => { if (document.activeElement !== i) i.value = S[i.dataset.k]; });
     $$('input[type=checkbox][data-k]').forEach(i => i.checked = S[i.dataset.k] > .5);
     $$('output[data-o]').forEach(o => o.textContent = outFmt[o.dataset.o](S[o.dataset.o]));
-    $('[data-flip=yFlip]').textContent = S.yFlip ? 'south' : 'north';
-    $('[data-flip=xFlip]').textContent = S.xFlip ? 'east' : 'west';
+    $('[data-flip=yFlip]').textContent = S.yFlip ? 'north' : 'south';
+    $('[data-flip=xFlip]').textContent = S.xFlip ? 'west' : 'east';
     $$('[data-preset]').forEach(b => b.classList.toggle('on', Math.abs(PRESETS.find(p => p.k === b.dataset.preset).z - S.cutZ) < .6));
-    drawKeyCuts(); stats();
+    drawKeyCuts(); stats(); compass();
   }
   $$('input[type=range][data-k]').forEach(i => i.addEventListener('input', () => {
     const k = i.dataset.k, v = +i.value, p = { [k]: v };
@@ -180,6 +181,7 @@ export function mountExplorer(root, opts = {}) {
     root.dataset.mode = m;
     $$('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
     if (!fromClock) { clock.value = m === 'day' ? 13 : 20.5; clockOut.textContent = hour(+clock.value); }
+    model.setHour(+clock.value);
     legend(); rooms(); if (current) card(current);
     opts.onMode && opts.onMode(m);
   }
@@ -187,7 +189,7 @@ export function mountExplorer(root, opts = {}) {
   clock.addEventListener('input', () => {
     const h = +clock.value; clockOut.textContent = hour(h);
     const m = h >= 18 ? 'night' : 'day';
-    if (m !== model.mode) setMode(m, true);
+    if (m !== model.mode) setMode(m, true); else model.setHour(h);
   });
 
   /* colour by */
@@ -256,6 +258,15 @@ export function mountExplorer(root, opts = {}) {
   });
   model.on('povmove', p => drawYou(model.photo && !model.photo.at ? null : p));
   const visit = window.VISIT ? mountVisit({ root, model, base: opts.base || '', openRoom: id => openRoom(id, true) }) : null;
+
+  /* true north, turning with the view */
+  const needle = $('.xp-north g'), northN = $('.xp-north span');
+  function compass() {
+    const a = model.north, r = a * Math.PI / 180;
+    needle.setAttribute('transform', `rotate(${a.toFixed(1)})`);
+    northN.style.transform = `translate(-50%, -50%) translate(${(Math.sin(r) * 27).toFixed(1)}px, ${(-Math.cos(r) * 27).toFixed(1)}px)`;
+  }
+  model.on('turn', compass); model.on('povmove', compass); model.on('pov', compass);
 
   /* rooms list */
   function rooms() {
@@ -342,9 +353,11 @@ export function mountExplorer(root, opts = {}) {
       <line class="kx" y1="-22" y2="150"/><rect class="kxh" y="-22" width="8" height="172"/></g>
     <g class="you" style="display:none"><path d="M0 0 L-9 -16 A18 18 0 0 1 9 -16 Z"/><circle r="2.6"/></g>
     <text class="kst" x="100" y="${111.3 + 12}" text-anchor="middle">SUTTER ST</text>
-    <text class="kst" x="${216 + 6}" y="50" transform="rotate(90 222 50)" text-anchor="middle">GRANT AVE</text>`;
+    <text class="kst" x="${216 + 6}" y="50" transform="rotate(90 222 50)" text-anchor="middle">GRANT AVE</text>
+    <g class="kn" transform="translate(-52 118) rotate(${-B.geo.bearingY})"><title>True north</title><path d="M0 -13 L5 6 L0 3 L-5 6 Z"/></g><text class="kst kn" x="-52" y="142" text-anchor="middle">N</text>`;
   function keyLevel(L) {
     kpLevel = L;
+    svg.querySelectorAll('.kn').forEach(e => { e.style.display = kpLevel === 'B' ? 'none' : ''; });     // the basement fills that corner
     root.querySelector('[data-kp-level]').textContent = L === 'G' ? 'Ground' : 'Basement';
     svg.querySelector('.kp-out').setAttribute('points', P(L === 'G' ? B.ground : B.basement));
     keyZones();

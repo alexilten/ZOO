@@ -12,7 +12,7 @@ Builds `assets/context-data.js`: every building within about 1,350 ft of 256 Gra
 
 - Footprints, streets and names: Overture Maps, release 2026-12-16.0, © OpenStreetMap contributors (ODbL).
 - Heights, setbacks, ground and trees: USGS 3DEP lidar, CA_SanFrancisco_1_B23 (public domain).
-- **Orientation.** The White House building stands on the south-east corner of Sutter and Grant, so the model's "plan north" points roughly true south (189° from north). `site_frame.py` places the city to match the model.
+- **Orientation.** The White House building stands on the south-east corner of Sutter and Grant, so the model's "plan north" points roughly true south (170.8° clockwise from true north). `site_frame.py` places the city to match the model.
 - **Height datum.** Model 0 is taken as 61.0 ft NAVD88, the pavement at the Grant and Sutter corner. The ground is held level over the model's basement and blends to the real grade within 45 ft.
 - The rest of the White House building is drawn at the model's 85 ft roof. The scan puts that roof about 98 ft above the corner.
 - Window patterns are drawn, not surveyed.
