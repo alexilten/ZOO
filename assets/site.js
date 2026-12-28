@@ -3,9 +3,8 @@
    Same engine as the Jeddah Tower site, with a live 3D stage and
    the Explorer mounted as a full-bleed page.
 ------------------------------------------------------------------- */
-import { createModel } from './model.js?v=9';
-import { mountExplorer } from './explorer.js?v=9';
-import { mountCrowd } from './flow.js?v=9';
+import { createModel } from './model.js?v=10';
+import { mountExplorer } from './explorer.js?v=10';
 
 const S = window.SITE;
 const track = document.getElementById('track');
@@ -154,7 +153,7 @@ add(`
   <div class="ends rv" style="--i:3">
     <a class="back" href="#" data-go="contents">↑ &nbsp;Contents</a>
     <a class="back" href="explorer/" target="_blank" rel="noopener">Open the Explorer full screen ↗</a>
-    <a class="back" href="crowd/" target="_blank" rel="noopener">Open the live crowd full screen ↗</a>
+    <a class="back" href="explorer/?crowd=1" target="_blank" rel="noopener">Open the live crowd full screen ↗</a>
   </div>`, 'end', null, 'end');
 
 /* ---------------------------------------------------------------
@@ -171,7 +170,7 @@ panel.innerHTML = `
     </a>`).join('')}
   <hr>
   <a href="explorer/" target="_blank" rel="noopener" style="--i:${S.chapters.length + 1}"><span class="n">↗</span><span>Explorer, full screen<small>The live model on its own</small></span><span></span></a>
-  <a href="crowd/" target="_blank" rel="noopener" style="--i:${S.chapters.length + 2}"><span class="n">↗</span><span>Live crowd, full screen<small>The simulation on its own</small></span><span></span></a>`;
+  <a href="explorer/?crowd=1" target="_blank" rel="noopener" style="--i:${S.chapters.length + 2}"><span class="n">↗</span><span>Live crowd, full screen<small>The Explorer with its crowd on</small></span><span></span></a>`;
 const setMenu = open => {
   menu.classList.toggle('open', open);
   menuBtn.setAttribute('aria-expanded', open);
@@ -228,10 +227,12 @@ function load(i) {
     const p = pages[k]; if (!p) continue;
     p.el.querySelectorAll('[data-src]').forEach(m => { m.src = m.dataset.src; m.removeAttribute('data-src'); });
     if (p.kind === 'app' && !p.app) {
-      p.app = (p.el.dataset.app === 'crowd' ? mountCrowd : mountExplorer)(p.el.querySelector('.app-host'), {
+      p.app = mountExplorer(p.el.querySelector('.app-host'), {
         embedded: true,
         onMode: m => { p.el.classList.toggle('night', m === 'night'); if (pages[index] === p) document.body.classList.toggle('is-dark', m === 'night'); }
       });
+      if (p.el.dataset.app === 'crowd') p.app.setCrowd(true, { at: 11 }, true);              // the same Explorer, opened on its live crowd
+      setTimeout(() => { if (pages[index] !== p) p.app.model.pause(true); }, 2500);          // made ready early: rest until its page comes up
     }
   }
 }

@@ -46,6 +46,12 @@ for (const w of [1.0, 1.2, 2.0]) for (const dt of [.1, .25]) {
 }
 
 const world = E.buildWorld(BLDG, CROWD);
+if (part('lab')) {   // the lower floor: its steps are the only way down, and nobody drops off an edge
+  const s = new E.Sim(world, { params: { day: 'weekend', peak: 600 }, hour: 12 }); let jump = 0, below = 0;
+  while (s.hour < 12.6) { s.step(.25); for (let i = 0; i < s.hi; i++) { if (s.a.st[i] !== E.WALK || s.a.lv[i] || s.a.born[i] < 1) continue;
+    if (s.a.pz[i] > -.5) { const h = BLDG.stepAt('G', s.a.x[i], s.a.y[i]); jump = Math.max(jump, Math.abs(h - BLDG.stepAt('G', s.a.px[i], s.a.py[i]))); if (h < -2.9) below++; } } }
+  check('People take the steps to the lower floor', below > 0 && jump < 1.8, `largest change underfoot ${jump.toFixed(2)} ft in a quarter second`);
+}
 if (part('lab')) { const s = new E.Sim(world), bad = [];
   for (const t of s.tps) { const cap = Math.max(t.T.cap, (t.T.night && t.T.night.cap) || 0); if (t.slots.length < cap && !t.T.seats) bad.push(`${t.T.id} has ${t.slots.length} places for ${cap}`);
     const from = t.lv ? CROWD.links.map(k => k.bottom) : world.doors.map(d => d.at); for (const p of from) if (!isFinite(s.dist(t.i, ...p))) bad.push(t.T.id + ' unreachable'); }

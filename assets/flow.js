@@ -1,10 +1,10 @@
 /* ------------------------------------------------------------------
-   The Crowd: a live dashboard around the simulation.
-   mountCrowd(root, { embedded }) builds the UI into root and drives the
-   same three.js model as the Explorer. The simulation runs in two workers
-   (crowd-host.js): the crowd on screen, and the whole day run ahead.
+   The live crowd in the Explorer. explorer.js fetches this file the first
+   time the crowd is switched on; mountCrowd() fills the Live crowd panel,
+   adds the timeline and draws people and heatmaps in the Explorer's model.
+   The simulation runs in two workers (crowd-host.js): the crowd on screen,
+   and the whole day run ahead. start() and stop() switch it on and off.
 ------------------------------------------------------------------- */
-import { createModel } from './model.js?v=9';
 
 const B = window.BLDG, C = window.CROWD;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -43,18 +43,12 @@ function startHost(role, onmsg) {
   });
 }
 
-export function mountCrowd(root, opts = {}) {
-  const embedded = !!opts.embedded;
-  root.classList.add('xp', 'fl'); if (embedded) root.classList.add('xp-embedded');
-  root.innerHTML = `
-    <div class="xp-canvas"></div>
-    <header class="xp-top">
-      <div class="xp-brand"><span class="caps">NUZOO</span><b>256 Grant</b><span class="caps xp-live">Live crowd</span></div>
-      <div class="seg xp-views" role="group" aria-label="Floors"><button data-floor="both" class="on">Both floors</button><button data-floor="G">Ground</button><button data-floor="B">Basement</button></div>
-      <div class="seg" role="group" aria-label="View"><button data-angle="axon" class="on">Axon</button><button data-angle="plan">Plan</button></div>
-    </header>
+export function mountCrowd({ root, model, pane, embedded, setMode, clock: showClock, off, changed: tell }) {
+  const S = model.state;
+  pane.innerHTML = `
+      <section class="fl-on"><div class="row"><label class="tog"><input type="checkbox" data-stop checked aria-label="Live crowd"><i></i>On</label>
+        <div class="seg small" role="group" aria-label="Floors"><button data-floor="both">Both floors</button><button data-floor="G">Ground</button><button data-floor="B">Basement</button></div></div></section>
 
-    <aside class="xp-panel">
       <section class="xp-stats">
         <div><dt data-s="n">0</dt><dd>Inside now</dd></div>
         <div><dt data-s="arrived">0</dt><dd>Arrived today</dd></div>
@@ -65,9 +59,9 @@ export function mountCrowd(root, opts = {}) {
       <section>
         <h4 class="caps">Crowd size</h4>
         <div class="chips wrap">${C.presets.map(p => `<button data-size="${p.n}">${p.name}</button>`).join('')}</div>
-        <div class="ctl"><div class="row"><span>Most people at once</span><output data-o="peak"></output></div>
+        <div class="ctl"><div class="row"><span>Most people at once</span><output data-fo="peak"></output></div>
           <input type="range" data-p="peak" min="50" max="${LOAD}" step="1" aria-label="Most people at once"></div>
-        <div class="ctl"><div class="row"><span>Length of visit</span><output data-o="stay"></output></div>
+        <div class="ctl"><div class="row"><span>Length of visit</span><output data-fo="stay"></output></div>
           <input type="range" data-p="stay" min=".5" max="1.6" step=".05" aria-label="Length of visit"></div>
       </section>
 
@@ -108,11 +102,8 @@ export function mountCrowd(root, opts = {}) {
         <h4 class="caps">Clear the building</h4>
         <p class="hint first">Sends everyone out by the nearest stair and door, with the lift off. A flow study, not a code egress analysis.</p>
         <button class="fl-evac" data-evac>Clear the building now</button>
-      </section>
-    </aside>
-
-    <article class="xp-card" hidden></article>
-
+      </section>`;
+  root.querySelector('.xp-panel').insertAdjacentHTML('afterend', `
     <section class="fl-time">
       <div class="fl-bar">
         <button class="fl-play" data-play aria-label="Pause"></button>
@@ -122,33 +113,21 @@ export function mountCrowd(root, opts = {}) {
       </div>
       <div class="fl-chart"><svg preserveAspectRatio="none" role="img" aria-label="People inside through the day. Click to jump to a time."></svg><div class="fl-tip" hidden></div></div>
       <div class="fl-parts"></div>
-    </section>
+    </section>`);
 
-    <div class="xp-hud" hidden>
-      <div class="caps" data-h-k></div><b data-h-n></b><p data-h-u></p>
-      <div class="hb"><span>Drag to look around. Walk with W A S D or the arrow keys, or click the floor. Esc to leave.</span><button data-exit>Back to the model</button></div>
-    </div>
-    <div class="xp-zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">−</button><button data-z="fit" aria-label="Reset view">⤢</button></div>`;
-
-  const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
-  const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: VIEW.both, streets: false, lid: false, safeRight: 370 });
-  model.setCalm(.42);
-  if (embedded) model.three.renderer.domElement.addEventListener('wheel', e => {
-    if (model.pov || !e.ctrlKey) return;
-    e.preventDefault(); e.stopPropagation(); model.set({ zoom: Math.max(.45, Math.min(9, model.state.zoom * Math.exp(-e.deltaY * .01))) });
-  }, { passive: false });
+  const bar = root.querySelector('.fl-time'), $ = s => pane.querySelector(s) || bar.querySelector(s), $$ = s => [...pane.querySelectorAll(s), ...bar.querySelectorAll(s)];
 
   /* ---------- state ---------- */
   const P = { day: 'weekday', peak: 350, stay: 1, mix: {} };
-  let time = 11 * 3600, speed = 10, playing = true, layer = 'now', active = true, pending = false, stats = null, current = null, allTps = false;
+  let time = 13 * 3600, speed = 10, playing = true, layer = 'now', on = false, paused = model.paused, pending = false, stats = null, allTps = false;
   let curve = [], curveAt = 0, dayDone = false, runId = 0, wantState = false, jumping = true, evacuating = false, live = null, dayHost = null, lastHeat = null, behind = 0, loadSeq = 0, jumpSeq = 0;
   const night = () => time >= C.hours.turn * 3600;
   const params = () => ({ day: P.day, peak: P.peak, stay: P.stay, mix: { ...P.mix } });
   const inDay = () => new Set(C.days[P.day].parts.flatMap(p => Object.keys(p.mix)));
 
   /* ---------- hosts ---------- */
-  startHost('live', onLive).then(h => { live = h; live.post({ k: 'params', p: params() }); });
-  startHost('day', onDay).then(h => { dayHost = h; runDay(); });
+  startHost('live', onLive).then(h => { live = h; live.post({ k: 'params', p: params() }); if (dayHost) runDay(); });
+  startHost('day', onDay).then(h => { dayHost = h; if (live) runDay(); });
   let debounce = 0;
   function changed() {                                       // a control moved: the live crowd bends now, the day is run again behind it
     if (live) live.post({ k: 'params', p: params() });
@@ -172,7 +151,7 @@ export function mountCrowd(root, opts = {}) {
     head(); mode();
   }
   function onLive(m) {
-    if (m.k !== 'frame') return; pending = false; stats = m.stats;
+    if (m.k !== 'frame') return; pending = false; stats = m.stats; if (!on) return;
     if (m.ready) {
       if (jumping && loadSeq > jumpSeq && m.seq === loadSeq) jumping = false;
       if (!jumping) time = m.t;
@@ -187,7 +166,7 @@ export function mountCrowd(root, opts = {}) {
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(.1, (now - tPrev) / 1000);
-    if (!active || !live) { tPrev = now; return; }
+    if (!on || paused || !live) { tPrev = now; return; }
     if (!pending) { tPrev = now; pending = true; asked = dt * speed; live.post({ k: 'tick', dt: playing ? dt : 0, speed, heat: layer }); }
     if (now - tUi > 180 && stats) { tUi = now; ui(); }
     head();
@@ -231,17 +210,17 @@ export function mountCrowd(root, opts = {}) {
     set('[data-s=stay]', s.left > 5 ? `${Math.round(s.stay)} min` : '–'); set('[data-s=ease]', s.n ? `${Math.round((1 - s.tight) * 100)}%` : '–');
     set('[data-part]', evacuating && s.evac ? (s.evac.done ? `Clear in ${mmss(s.evac.done)}` : `Clearing · ${mmss(s.evac.now)} · ${fmt(s.n)} left`) : jumping ? 'Working out this moment…' : s.part + (behind > .5 && speed > 10 ? ' · as fast as this device can' : ''));
     const sh = $('[data-show]'); sh.hidden = !s.shows.length || evacuating; if (s.shows.length) sh.textContent = 'On now: ' + s.shows.join(', ');
-    s.by.forEach((n, k) => { const e = root.querySelector(`[data-by="${TYPES[k]}"]`); if (e) e.textContent = fmt(n); });
+    s.by.forEach((n, k) => { const e = pane.querySelector(`[data-by="${TYPES[k]}"]`); if (e) e.textContent = fmt(n); });
     const ev = $('[data-evac]'); ev.textContent = evacuating ? 'Bring everyone back' : 'Clear the building now';
     // rooms
     const rows = B.zones.map((z, i) => ({ z, n: s.zones[i], r: z.occ ? s.zones[i] / z.occ : 0 })).filter(r => r.z.occ && r.z.cat !== 'support').sort((a, b) => b.r - a.r || b.n - a.n).slice(0, 7);
-    $('.fl-rooms').innerHTML = rows.map(({ z, n, r }) => `<button class="fl-room${r > 1 ? ' over' : ''}${current === z ? ' on' : ''}" data-room="${z.id}" title="${n} people, room load ${z.occ}">
+    $('.fl-rooms').innerHTML = rows.map(({ z, n, r }) => `<button class="fl-room${r > 1 ? ' over' : ''}${picked === z ? ' on' : ''}" data-room="${z.id}" title="${n} people, room load ${z.occ}">
       <span class="nm">${esc(z.name)}</span><span class="v">${r > 1 ? '<em>Over</em> ' : ''}${n}<small> / ${z.occ}</small></span><span class="tr"><i style="width:${Math.min(100, r * 100)}%"></i></span></button>`).join('');
     // touchpoints
     const T = s.tps.map((t, i) => ({ ...t, i })).filter(t => t.open || t.stops).sort((a, b) => b.people - a.people || b.now - a.now);
     $('.fl-tps tbody').innerHTML = T.slice(0, allTps ? 99 : 7).map(t => `<tr data-room="${C.touchpoints[t.i].z}"${t.open ? '' : ' class="shut"'}><td>${esc(t.name)}</td><td>${t.now}</td><td>${fmt(t.people)}</td><td>${t.people && t.secs ? mins(t.secs) : '–'}</td></tr>`).join('');
     $('.fl-links tbody').innerHTML = C.links.map((k, i) => `<tr><td>${esc(k.name)}</td><td>${s.links[i].q}</td><td>${s.links[i].worst}</td><td>${fmt(s.links[i].used)}</td></tr>`).join('');
-    if (current) liveCard();
+    liveCard();
   }
   const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -265,8 +244,9 @@ export function mountCrowd(root, opts = {}) {
     $('.fl-parts').innerHTML = p.map((q, i) => { const to = i + 1 < p.length ? p[i + 1].from : H1; return `<button data-at="${q.from}" style="left:${X(q.from) / 10}%;width:${(X(to) - X(q.from)) / 10}%" title="${esc(q.name)}, ${clock(q.from)} to ${clock(to)}"><b>${esc(q.name)}</b><span>${clock(q.from).replace(':00', '')}</span></button>`; }).join('');
   }
   function head() {
+    if (!on) return;
     const l = svg.querySelector('.hd'); if (!l) return; const x = X(Math.min(H1, time / 3600)); l.setAttribute('x1', x); l.setAttribute('x2', x);
-    set('[data-clock]', clock(time / 3600)); if (night() !== (model.mode === 'night')) mode();
+    set('[data-clock]', clock(time / 3600)); sun(); if (night() !== (model.mode === 'night')) mode();
     const part = C.days[P.day].parts.reduce((a, q) => q.from <= time / 3600 ? q : a); $$('.fl-parts button').forEach(b => b.classList.toggle('on', +b.dataset.at === part.from));
   }
   const at = e => { const r = svg.getBoundingClientRect(); return H0 + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (H1 - H0); };
@@ -283,7 +263,7 @@ export function mountCrowd(root, opts = {}) {
 
   /* ---------- controls ---------- */
   function sync() {
-    $('[data-p=peak]').value = P.peak; $('[data-p=stay]').value = P.stay; $('[data-o=peak]').textContent = `${fmt(P.peak)} of ${fmt(LOAD)}`; $('[data-o=stay]').textContent = P.stay === 1 ? 'Typical' : `${P.stay > 1 ? '+' : '−'}${Math.round(Math.abs(P.stay - 1) * 100)}%`;
+    $('[data-p=peak]').value = P.peak; $('[data-p=stay]').value = P.stay; $('[data-fo=peak]').textContent = `${fmt(P.peak)} of ${fmt(LOAD)}`; $('[data-fo=stay]').textContent = P.stay === 1 ? 'Typical' : `${P.stay > 1 ? '+' : '−'}${Math.round(Math.abs(P.stay - 1) * 100)}%`;
     const on = (sel, f) => $$(sel).forEach(b => { const y = f(b); b.classList.toggle('on', y); b.setAttribute('aria-pressed', y); });
     on('[data-size]', b => +b.dataset.size === P.peak); on('[data-day]', b => b.dataset.day === P.day); on('[data-layer]', b => b.dataset.layer === layer); on('[data-speed]', b => +b.dataset.speed === speed);
     $('[data-daynote]').textContent = C.days[P.day].note + '.';
@@ -296,75 +276,104 @@ export function mountCrowd(root, opts = {}) {
       <input type="range" data-mix="${k}" min="0" max="3" step=".1" value="${P.mix[k] ?? 1}" aria-label="Share of ${esc(C.groups[k].name)}"></div>`).join('');
   }
   function mode() {
-    const m = night() ? 'night' : 'day'; model.setMode(m); root.dataset.mode = m; model.setCalm(m === 'night' ? .3 : .42); legendKey = '';
-    mix(); if (layer !== 'off') paintHeat(); legend(); if (current) card(current); opts.onMode && opts.onMode(m);
+    if (!on) return;
+    const m = night() ? 'night' : 'day'; if (m !== model.mode) setMode(m); model.setCalm(m === 'night' ? .3 : .42); legendKey = '';
+    mix(); if (layer !== 'off') paintHeat(); legend();
   }
-  let floor = 'both', angle = 'axon';
-  function view(ms = 1100) {
-    if (angle === 'plan' && floor === 'both') floor = 'G';
+  // the Explorer's clock and sun follow the crowd's day; with the city on, every quarter hour, because its shadows are drawn again
+  let sunAt = 0;
+  function sun() {
+    const h = time / 3600; showClock(Math.min(24, Math.floor(h * 60) / 60));
+    if (Math.abs(h - sunAt) < (model.city ? .25 : .05)) return; sunAt = h; model.setHour(h);
+  }
+  /* which floors are in view: both pulled apart, or one cut open */
+  const floorNow = () => S.explode > .5 ? 'both' : S.xOn > .5 || S.yOn > .5 || S.cutZ > 20 ? '' : S.cutZ < 0 ? 'B' : 'G';
+  function floors(which = floorNow() || 'both', ms = 1100, extra = {}) {
     if (model.pov) model.exitPov();
-    const v = { ...VIEW[floor] }; if (angle === 'plan') Object.assign(v, { azim: 0, elev: 89.95, zoom: floor === 'G' ? 1.12 : .98, tx: floor === 'G' ? 0 : -31, ty: 0, tz: floor === 'G' ? 22 : 18 });
-    if (root.clientWidth < 900) { const k = root.clientWidth / 900; v.ty -= 95; v.zoom *= Math.max(.42, k); }      // phones: the model sits above the panels
-    model.setOffset(root.clientWidth < 900 ? 0 : -.11);
-    model.setLevelOnly(floor === 'G' ? 'G' : 'all'); model.to(v, ms); $$('[data-floor]').forEach(b => b.classList.toggle('on', b.dataset.floor === floor)); $$('[data-angle]').forEach(b => b.classList.toggle('on', b.dataset.angle === angle));
+    const v = { ...VIEW[which] };
+    if (root.clientWidth < 900) { v.ty -= 95; v.zoom *= Math.max(.42, root.clientWidth / 900); }      // phones: the model sits above the panels
+    model.set({ xOn: 0, yOn: 0 }); model.to({ ...v, ...extra }, ms);
   }
-  root.addEventListener('input', e => {
+  model.on('change', () => { if (on) { const f = floorNow(); $$('[data-floor]').forEach(b => { b.classList.toggle('on', b.dataset.floor === f); b.setAttribute('aria-pressed', b.dataset.floor === f); }); } });
+  const each = (type, f) => [pane, bar].forEach(el => el.addEventListener(type, f));
+  each('input', e => {
     const d = e.target.dataset; if (d.p) { P[d.p] = +e.target.value; changed(); }
     if (d.mix) { P.mix[d.mix] = +e.target.value; changed(); }
   });
-  root.addEventListener('click', e => {
-    const b = e.target.closest('button, tr[data-room]'); if (!b || !root.contains(b)) return; const d = b.dataset;
+  $('[data-stop]').addEventListener('change', e => { e.target.checked = true; off(); });
+  each('click', e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.size) { P.peak = +d.size; changed(); }
     else if (d.day) { P.day = d.day; P.mix = {}; parts(); mix(); changed(); }
     else if (d.layer) { layer = d.layer; lastHeat = null; if (layer === 'off') paintHeat(); scale = null; legend(); sync(); }
     else if (d.speed) { speed = +d.speed; playing = true; behind = 0; sync(); }
     else if ('play' in d) { playing = !playing; if (playing && time >= H1 * 3600 && !stats.n) jump(H0 * 3600); sync(); }
     else if (d.at) jump(+d.at * 3600 + 60);
-    else if (d.floor) { floor = d.floor; if (floor === 'both') angle = 'axon'; view(); }
-    else if (d.angle) { angle = d.angle; view(); }
+    else if (d.floor) floors(d.floor);
     else if ('evenmix' in d) { P.mix = {}; mix(); changed(); }
     else if ('alltp' in d) { allTps = !allTps; b.textContent = allTps ? 'Show fewer' : 'Show all'; ui(); }
     else if ('evac' in d) { if (evacuating) jump(time); else { evacuating = true; live.post({ k: 'evac' }); playing = true; if (speed > 60) speed = 10; sync(); } }
-    else if ('exit' in d) model.exitPov();
-    else if (d.z) { const z = d.z; if (z === 'fit') view(700); else model.to({ zoom: Math.max(.45, Math.min(9, model.state.zoom * (z === 'in' ? 1.35 : 1 / 1.35))) }, 350); }
-    else if (d.enter) model.enterPov(d.enter);
-    else if (d.room) { const z = B.zones.find(z => z.id === d.room); if (floor !== 'both' && floor !== z.level) { floor = z.level; view(); } model.select(z.id); }
-    else if ('close' in d) model.select(null);
   });
 
-  /* ---------- a room, live ---------- */
-  model.on('pick', z => { current = z; card(z); });
+  /* ---------- a room, live: a block on the Explorer's room card ---------- */
+  let picked = null;
+  model.on('pick', z => { picked = z; });
   function card(z) {
-    const el = $('.xp-card'); if (!z || z.id === 'B9') { el.hidden = true; current = null; return; }
-    el.hidden = false; el.innerHTML = `<button class="x" data-close aria-label="Close">×</button>
-      <div class="caps k"><i style="background:${model.zoneColor(z)}"></i>${z.id} · ${z.level === 'G' ? 'Ground' : 'Basement'}</div><h3>${esc(z.name)}</h3>
-      <dl class="m"><div><dt data-c="now">0</dt><dd>Now</dd></div><div><dt data-c="peak">0</dt><dd>Peak today</dd></div><div><dt>${z.occ || '–'}</dt><dd>Room load</dd></div></dl>
-      <p class="fl-use">${esc(night() ? z.night : z.day)}</p><table class="fl-tps"><thead><tr><th>Stop</th><th>Now</th><th>Today</th><th>Stay</th></tr></thead><tbody data-c="tps"></tbody></table>
-      <button class="enter" data-enter="${z.id}">Stand in the crowd <span>→</span></button>`;
-    if (stats) liveCard();
+    if (z.id === 'B9') return '';
+    setTimeout(liveCard, 0);
+    return `<div class="fl-card"><div class="caps">In this room now</div>
+      <dl class="m"><div><dt data-c="now">–</dt><dd>People</dd></div><div><dt data-c="peak">–</dt><dd>Peak today</dd></div></dl>
+      <table class="fl-tps"><thead><tr><th>Stop</th><th>Now</th><th>Today</th><th>Stay</th></tr></thead><tbody data-c="tps"></tbody></table></div>`;
   }
   function liveCard() {
-    const i = ZID.indexOf(current.id), el = $('.xp-card'); if (el.hidden) return;
+    const el = root.querySelector('.xp-card .fl-card'); if (!el || !picked || !stats) return; const i = ZID.indexOf(picked.id);
     el.querySelector('[data-c=now]').textContent = stats.zones[i]; el.querySelector('[data-c=peak]').textContent = stats.peaks[i];
-    const T = stats.tps.filter((t, k) => C.touchpoints[k].z === current.id && t.open);
+    const T = stats.tps.filter((t, k) => C.touchpoints[k].z === picked.id && t.open);
     el.querySelector('[data-c=tps]').innerHTML = T.map(t => `<tr><td>${esc(t.name)}</td><td>${t.now}</td><td>${fmt(t.people)}</td><td>${t.people && t.secs ? mins(t.secs) : '–'}</td></tr>`).join('') || '<tr><td colspan="4">No stops here at this hour</td></tr>';
   }
 
-  /* ---------- eye level ---------- */
+  /* ---------- eye level: real time, and the room orbs come back to walk by ---------- */
+  let paceBack = 0;
   model.on('pov', p => {
-    root.classList.toggle('pov', !!p); document.body.classList.toggle('xp-pov', !!p); $('.xp-hud').hidden = !p; model.setLevelOnly(!p && floor === 'G' ? 'G' : 'all'); if (!p) return;
-    speed = 1; sync();
-    $('[data-h-k]').textContent = `${p.zone.id} · ${p.zone.level === 'G' ? 'Ground' : 'Basement'}`; $('[data-h-n]').textContent = p.zone.name; $('[data-h-u]').textContent = night() ? p.zone.night : p.zone.day;
+    if (!on || !!p === !!paceBack) return;
+    if (p) { paceBack = speed; speed = 1; } else { speed = paceBack; paceBack = 0; }
+    if (hid.includes('[data-orbs]')) model.setOrbs(!!p); sync();
   });
 
   if (!embedded) addEventListener('keydown', e => {
-    if (e.target.closest('input') || model.pov) return;
-    if (e.key === ' ') { e.preventDefault(); playing = !playing; sync(); } else if (e.key === 'Escape') model.select(null);
+    if (!on || e.key !== ' ' || e.target.closest('input, button')) return;
+    e.preventDefault(); playing = !playing; sync();
   });
 
   const pause = model.pause;
-  model.pause = p => { active = !p; pause(p); };
-  parts(); sync(); mode(); drawCurve(); view(0);
-  return { model, jump: h => jump(h * 3600), set(p) { Object.assign(P, p); parts(); mix(); changed(); }, setLayer(l) { $(`[data-layer=${l}]`).click(); }, setSpeed(v) { speed = v; sync(); }, play(p) { playing = p; sync(); },
+  model.pause = p => { paused = p; pause(p); };
+
+  /* ---------- on and off ---------- */
+  let hid = [], back = null;
+  const tick = (sel, v) => { const t = root.querySelector(sel); if (!t || t.checked === v) return false; t.checked = v; t.dispatchEvent(new Event('change')); return true; };
+  /** p: { at: hour, day, peak, heat } */
+  function start(p = {}) {
+    const fresh = !on; on = true;
+    if (p.day in C.days) { P.day = p.day; P.mix = {}; } if (p.peak) P.peak = Math.max(50, Math.min(LOAD, Math.round(p.peak)));
+    if (LAYERS.some(l => l[0] === p.heat)) layer = p.heat;
+    if (p.day || p.peak) changed();
+    if (fresh) {
+      root.classList.add('fl'); bar.hidden = false; model.setLive(true);
+      hid = ['[data-orbs]', '[data-pins]'].filter(s => tick(s, false));               // markers off, so the crowd reads clearly
+      if (model.pov) { paceBack = speed; speed = 1; if (hid.includes('[data-orbs]')) model.setOrbs(true); }
+      else if (!floorNow()) { back = { ...S }; floors(model.city ? 'G' : 'both', 1100, model.city ? { zoom: S.zoom } : {}); }
+    }
+    playing = true; parts(); sync(); legendKey = ''; sunAt = 0; jump((p.at || time / 3600) * 3600); drawCurve(); tell();
+  }
+  function stop() {
+    if (!on) return; on = false; evacuating = false;
+    root.classList.remove('fl'); bar.hidden = true; model.setLive(false);
+    if (paceBack) { speed = paceBack; paceBack = 0; }
+    hid.forEach(s => tick(s, true)); hid = [];
+    if (S.explode > 1 && !model.pov) { const b = back || { azim: 42, elev: 30, zoom: 1, cutZ: 7, upper: 0, explode: 0, tx: 0, ty: 0, tz: 0 }; const { xOn, yOn, xFlip, yFlip, cutX, cutY, ...v } = b; model.to(v, 900); }
+    back = null; tell();
+  }
+  return { get on() { return on; }, start, stop, card, floors, jump: h => jump(h * 3600), scrub(h) { time = h * 3600; jumping = true; head(); },
+    set(p) { Object.assign(P, p); parts(); mix(); changed(); }, setLayer(l) { $(`[data-layer=${l}]`).click(); }, setSpeed(v) { speed = v; sync(); }, play(p) { playing = p; sync(); },
     get state() { return { time, playing, speed, layer, jumping, curveAt, dayDone, stats, behind }; } };
 }

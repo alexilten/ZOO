@@ -6,8 +6,8 @@
 ------------------------------------------------------------------- */
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { createPhotoLayer } from './photo-layer.js?v=9';
-import { buildSolids, triangles } from './solids.js?v=9';
+import { createPhotoLayer } from './photo-layer.js?v=10';
+import { buildSolids, triangles } from './solids.js?v=10';
 
 const B = window.BLDG;
 const CX = 108, CY = 56;                       // plan centre, feet
@@ -248,52 +248,11 @@ export function createModel(host, opts = {}) {
   /* site photos: floor markers, and the 360 photo that fades in over the model */
   const shots = opts.photos ? createPhotoLayer({ ...opts.photos, scene, groups, W, Lv, floorAt: (g, x, y) => B.floorAt ? B.floorAt(g, x, y) : Lv[g].ff, mat, maxTexture: renderer.capabilities.maxTextureSize }) : null;
 
-  /* people: one figure per permitted occupant, revealed by the crowd slider */
-  const people = {};
-  {
-    const geo = new THREE.CapsuleGeometry(.68, 3.1, 4, 10), headGeo = new THREE.SphereGeometry(.46, 14, 10);
-    const pal = ['#2f3a44', '#6b7a86', '#b8bfc4', '#8a5a3c', '#3e4f63', '#c8643a', '#9aa39d', '#55606b', '#a8443a', '#e6dfd3', '#4b5d4f', '#7c6a8a'];
-    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const per = { B: [], G: [] };
-    const eyes = [...orbs.values()].map(o => [o.at[0], o.at[1], o.rec.g]);
-    B.zones.forEach(z => {
-      if (!z.occ || z.id === 'B9' || z.id === 'G8') return;
-      const xs = z.poly.map(p => p[0]), ys = z.poly.map(p => p[1]);
-      const x0 = Math.min(...xs) + 1.5, x1 = Math.max(...xs) - 1.5, y0 = Math.min(...ys) + 1.5, y1 = Math.max(...ys) - 1.5;
-      for (let i = 0, tries = 0; i < z.occ && tries < z.occ * 60; tries++) {
-        const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0);
-        if (!inside([x, y], z.poly) || (z.level === 'G' && holes.some(h => inside([x, y], h)))) continue;
-        if (eyes.some(([ex, ey, lv]) => lv === z.level && Math.hypot(x - ex, y - ey) < 6)) continue;
-        per[z.level].push({ x, y, r: rnd(), c: pal[Math.floor(rnd() * pal.length)], s: .9 + rnd() * .18, ff: floorAt(z.level, x, y) });
-        i++;
-      }
-    });
-    for (const g of ['B', 'G']) {
-      const list = per[g].sort((a, b) => a.r - b.r);
-      const im = new THREE.InstancedMesh(geo, mat(g, 'lambert', { role: 'person' }), list.length);
-      const hd = new THREE.InstancedMesh(headGeo, mat(g, 'lambert', { role: 'head' }), list.length);
-      const o = new THREE.Object3D(), col = new THREE.Color();
-      list.forEach((p, i) => {
-        o.scale.setScalar(p.s);
-        o.position.copy(W(p.x, p.y, p.ff + 2.23 * p.s)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, col.set(p.c));
-        o.position.copy(W(p.x, p.y, p.ff + 5.05 * p.s)); o.updateMatrix(); hd.setMatrixAt(i, o.matrix);
-      });
-      for (const m of [im, hd]) { m.count = 0; m.visible = false; groups[g].add(m); }
-      people[g] = { im, hd, rs: list.map(p => p.r) };
-    }
-  }
-  let crowd = 0;
-  function setCrowd(p) {
-    crowd = p;
-    for (const g in people) { const P = people[g]; let n = 0; while (n < P.rs.length && P.rs[n] < p) n++; P.im.count = P.hd.count = n; P.im.visible = P.hd.visible = n > 0; }
-    dirty = true;
-  }
-
   /* live crowd: one instanced body and head per person, positions fed by the simulation */
-  let live = null, calm = 1;
+  let live = null, liveOn = false, calm = 1;
   function setAgents(buf, n, stride, colorOf) {
     if (!live) {
-      const body = new THREE.LatheGeometry([[0, -2.15], [.34, -2.15], [.37, -1.1], [.53, -.2], [.5, .5], [.7, 1.55], [.6, 1.95], [.2, 2.3], [0, 2.32]].map(([x, y]) => new THREE.Vector2(x, y)), 12), head = new THREE.SphereGeometry(.46, 12, 9), max = 2400; live = { o: new THREE.Object3D(), c: new THREE.Color() };
+      const body = new THREE.LatheGeometry([[0, -2.15], [.34, -2.15], [.37, -1.1], [.53, -.2], [.5, .5], [.7, 1.55], [.6, 1.95], [.2, 2.3], [0, 2.32]].map(([x, y]) => new THREE.Vector2(x, y)), 9), head = new THREE.SphereGeometry(.46, 9, 7), max = 2400; live = { o: new THREE.Object3D(), c: new THREE.Color() };
       body.scale(1, 1, .6);
       for (const g of ['B', 'G']) {
         const im = new THREE.InstancedMesh(body, mat(g, 'lambert', { role: 'person' }), max), hd = new THREE.InstancedMesh(head, mat(g, 'lambert', { role: 'head' }), max);
@@ -315,6 +274,21 @@ export function createModel(host, opts = {}) {
     }
     for (const g of ['B', 'G']) { const L = live[g]; L.im.count = L.hd.count = k[g]; L.im.instanceMatrix.needsUpdate = L.hd.instanceMatrix.needsUpdate = L.im.instanceColor.needsUpdate = true; }
     dirty = true;
+  }
+
+  /* switch the crowd on or off. On, the picture gets coarser if this device cannot keep up; off, it is sharp again. */
+  const fullRatio = renderer.getPixelRatio();
+  let pace = 16, paced = 0;
+  function sharpness(r) { if (r === renderer.getPixelRatio()) return; renderer.setPixelRatio(r); resize(); }
+  function keepPace(ms) {
+    pace += (Math.min(ms, 250) - pace) * .06;
+    if (++paced < 45 || pace < 36) return;
+    paced = 0; sharpness(Math.max(.75, renderer.getPixelRatio() * .75));
+  }
+  function setLive(on) {
+    liveOn = on; pace = 16; paced = 0;
+    if (!on) { if (live) for (const g of ['B', 'G']) live[g].im.count = live[g].hd.count = 0; setHeat('B', null); setHeat('G', null); calm = 1; sharpness(fullRatio); }
+    paint();
   }
 
   /* heatmap: a value per two-foot cell, drawn on the floor as filled contour bands */
@@ -413,7 +387,7 @@ export function createModel(host, opts = {}) {
     groups.G.visible = levelOnly !== 'B';
     groups.B.visible = levelOnly !== 'G' || true;
     if (levelOnly === 'G') groups.B.visible = false;
-    if (opts.lid === false) lid.forEach(o => o.visible = !!pov);
+    lid.forEach(o => o.visible = !liveOn || !!pov || S.explode < .3);     // pulled apart, the street would hide the basement crowd
     placeCamera();
     if (city) city.pose(S, pov);
     dirty = true;
@@ -749,7 +723,7 @@ export function createModel(host, opts = {}) {
         show = (labelsOn || r === selected || r === hovered) && groups[L.g].visible && L.p[2] < S.cutZ && (top || r === selected || r === hovered);
         L.el.classList.toggle('sel', r === selected);
       } else if (L.kind === 'entry') show = labelsOn && groups.G.visible && S.cutZ > 0;
-      else if (L.kind === 'street') show = opts.streets !== false && S.elev > 12;
+      else if (L.kind === 'street') show = opts.streets !== false && S.elev > 12 && !(liveOn && S.explode > .3);
       else if (L.kind === 'city') show = !!city && city.on && city.group.visible && S.elev > 12 && (!L.mark || (city.standing(L.b) && S.zoom < 1.1 && S.cutZ >= 90));
       else if (L.kind === 'level') show = S.explode > .35 && groups[L.g].visible && (L.g !== 'U' || S.upper > .05);
       if (show) {
@@ -827,8 +801,9 @@ export function createModel(host, opts = {}) {
   let running = true, raf = 0, tPrev = performance.now();
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(.05, (now - tPrev) / 1000); tPrev = now;
+    const ms = now - tPrev, dt = Math.min(.05, ms / 1000); tPrev = now;
     if (!running) return;
+    if (liveOn) keepPace(ms);
     step(now);
     if (pov) povStep(now, dt);
     else if (controls.enabled) controls.update();
@@ -865,7 +840,7 @@ export function createModel(host, opts = {}) {
     setLabels(on) { labelsOn = on; dirty = true; },
     setLevelOnly(l) { levelOnly = l; apply(); },
     setOffset(x) { offsetX = x; resize(); },
-    pause(p) { running = !p; if (!p) dirty = true; },
+    pause(p) { running = !p; if (!p) dirty = true; }, get paused() { return !running; },
     render() { step(performance.now()); if (city) city.step(10); if (pov) povStep(performance.now(), 0); renderer.render(scene, pov ? pcam : cam); placeLabels(); },
     /** The view on screen as a PNG, long side in pixels. */
     async still(long = 3840) {
@@ -885,9 +860,8 @@ export function createModel(host, opts = {}) {
     setPins(on) { if (shots) { shots.setOn(on); dirty = true; } },
     look(yaw, pitch) { if (pov) { pov.yaw = yaw; pov.pitch = pitch ?? pov.pitch; dirty = true; } },
     setOrbs(on) { orbsOn = on; orbs.forEach(o => o.core.visible = o.halo.visible = on); dirty = true; },
-    setAgents, setHeat, setCalm(k) { calm = k; paint(); },     // calm: fade the room colours behind the crowd
+    setLive, setAgents, setHeat, setCalm(k) { calm = k; paint(); },     // calm: fade the room colours behind the crowd
     setCity, get city() { return cityWant; },
-    setCrowd, get crowd() { return crowd; },
     zoneColor: z => '#' + zoneColor(z).getHexString(),
     focus(id, ms = 1000, extra = {}) {
       const r = zoneMesh.get(id); if (!r) return;

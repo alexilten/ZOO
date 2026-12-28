@@ -1,15 +1,15 @@
-/* The Crowd dashboard: sits on top of explorer.css and shares its panels and tokens. */
-.fl .chips.wrap { display: grid; grid-template-columns: repeat(5, 1fr); margin: 0 0 14px; }
-.fl .chips.wrap.two { grid-template-columns: repeat(2, 1fr); margin-bottom: 0; }
-.fl .chips.wrap.three { grid-template-columns: repeat(3, 1fr); margin-bottom: 12px; }
-.fl .hint.first { margin: 0 0 12px; }
-.fl .fl-dim { font-size: 11px; color: var(--x-mute); }
+/* The live crowd in the Explorer: its panel, timeline and room block. .fl is on the root while the crowd is on. */
+.xp .chips.wrap { display: grid; grid-template-columns: repeat(5, 1fr); margin: 0 0 14px; }
+.xp .chips.wrap.two { grid-template-columns: repeat(2, 1fr); margin-bottom: 0; }
+.xp .chips.wrap.three { grid-template-columns: repeat(3, 1fr); margin-bottom: 12px; }
+.xp .hint.first { margin: 0 0 12px; }
+.xp .fl-dim { font-size: 11px; color: var(--x-mute); }
 
 .fl-g { display: grid; grid-template-columns: 9px 1fr auto 92px; align-items: center; gap: 9px; height: 28px; }
 .fl-g i { width: 9px; height: 9px; border-radius: 50%; }
 .fl-g span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl-g b { font-weight: 400; color: var(--x-mute); font-variant-numeric: tabular-nums; font-size: 12px; }
-.fl .fl-g input[type=range] { margin: 0; }
+.xp .fl-g input[type=range] { margin: 0; }
 
 .fl-bands .bar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
 .fl-bands .bar i { height: 8px; }
@@ -37,7 +37,9 @@
 .xp .fl-evac:hover { background: var(--x-chip-on); color: var(--x-chip-on-ink); }
 .fl-use { margin: 0 0 12px; color: var(--x-body); line-height: 1.45; }
 .fl .xp-card { top: 68px; bottom: auto; width: 330px; max-height: calc(100% - 250px); }
-.fl .xp-card .enter { margin-top: 14px; }
+.fl .xp-export { max-height: calc(100% - 250px); }
+.xp-card .fl-card { margin: 0 0 14px; padding-bottom: 14px; border-bottom: 1px solid var(--x-rule); }
+.xp-card .fl-card .m { margin: 8px 0 10px; padding: 0; border: 0; }
 
 /* timeline */
 .fl-time { position: absolute; left: 18px; right: 362px; bottom: 16px; z-index: 3; border-radius: 20px; padding: 12px 16px 12px;
@@ -63,14 +65,15 @@
 .xp .fl-parts button { position: absolute; top: 0; height: 34px; padding: 3px 4px 0 7px; text-align: left; border-left: 1px solid var(--x-rule); overflow: hidden; white-space: nowrap; color: var(--x-mute); }
 .fl-parts b { display: block; font-weight: 400; font-size: 12px; overflow: hidden; text-overflow: ellipsis; } .fl-parts span { font-size: 10.5px; }
 .xp .fl-parts button:hover, .xp .fl-parts button.on { color: var(--x-ink); } .xp .fl-parts button.on { border-left-color: var(--x-acc); }
-.fl .xp-zoom { bottom: 192px; }
+.fl .xp-zoom { bottom: 192px; } .fl .xp-north { bottom: 310px; } .fl .xp-foot { display: none; }
 .fl.pov .xp-hud { bottom: 190px; }
 .xp button:focus-visible, .xp input:focus-visible { outline: 2px solid #3f86dd; outline-offset: 2px; }
 
 @media (max-width: 900px) {
-  .fl .xp-panel { height: 34%; }
+  .fl .xp-panel { height: 34%; } .fl .xp-north { bottom: calc(34% + 150px); }
   .fl-time { left: 12px; right: 12px; bottom: calc(34% + 24px); padding: 10px 12px; } .fl-show, .fl-parts { display: none; }
   .fl-bar { flex-wrap: wrap; gap: 8px 12px; } .fl-speed { margin-left: 0; } .fl-speed button { padding: 0 7px; } .fl-chart { height: 40px; }
   .fl .xp-card { left: 12px; right: 12px; width: auto; top: 110px; max-height: 30%; }
 }
 @media (prefers-reduced-motion: reduce) { .xp-live::before { animation: none; } }
+
