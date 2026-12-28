@@ -74,6 +74,7 @@
       const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]);
       this.ox = Math.floor(Math.min(...xs)) - 2; this.oy = Math.floor(Math.min(...ys)) - 2;
       const w = this.w = Math.ceil(Math.max(...xs)) + 2 - this.ox, h = this.h = Math.ceil(Math.max(...ys)) + 2 - this.oy;
+      this.steps = new Uint8Array(w * h);                  // 1 on a short flight of steps
       this.walk = new Uint8Array(w * h); this.zone = new Uint8Array(w * h).fill(255);
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
         const x = this.ox + i + .5, y = this.oy + j + .5, c = j * w + i;
@@ -148,18 +149,25 @@
     const zi = new Map(B.zones.map((z, i) => [z.id, i])), V = B.voids;
     const zones = L => B.zones.filter(z => z.level === L).map(z => ({ poly: z.poly, i: zi.get(z.id) }));
     const cols = L => B.columns[L].map(([x, y]) => [x - 1.4, y - 1.4, x + 1.4, y + 1.4]);
+    // the short flights down to the lower floor: slower underfoot, and nobody steps on or off their open sides
+    const flights = B.lower ? B.lower.steps : [], run = 4 * 11 / 12;
+    const cheeks = flights.flatMap((f, i) => [f.a, f.b].filter(p => !flights.some((g, j) => j !== i && [g.a, g.b].some(q => q[0] === p[0] && q[1] === p[1])))
+      .map(p => [...p, p[0] + f.down[0] * (run + (f.off || 0) + .5), p[1] + f.down[1] * (run + (f.off || 0) + .5)]));
     const lifts = B.shafts.map(s => [s.x0, s.y0, s.x1, s.y1]);
     const st2 = [V.stair2.x0, V.stair2.y0 - .3, V.stair2.x1, V.stair2.y1 + .3], cl = V.clearing, oval = [V.oval.cx, V.oval.cy, V.oval.rx + .4, V.oval.ry + .4];
-    return {
+    const world = {
       B, C, zoneIds: B.zones.map(z => z.id), occ: B.zones.map(z => z.occ),
       floors: {
-        G: new Floor({ outline: B.ground, walls: B.walls.G, boxes: [...cols('G'), ...lifts, st2, [cl.x0 - .3, cl.y0, cl.x1 + .3, cl.y1 + .3]], ovals: [oval], zones: zones('G'), from: [62, 22] }),
+        G: new Floor({ outline: B.ground, walls: [...B.walls.G, ...cheeks], boxes: [...cols('G'), ...lifts, st2, [cl.x0 - .3, cl.y0, cl.x1 + .3, cl.y1 + .3]], ovals: [oval], zones: zones('G'), from: [62, 22] }),
         // visitors keep to the public rooms: back of house is out of bounds
         B: new Floor({ outline: B.basement, areas: B.zones.filter(z => z.level === 'B' && z.id !== 'B9').map(z => z.poly), walls: B.walls.B, boxes: [...cols('B'), ...lifts, st2], ovals: [oval], zones: zones('B'), from: [62, 16] })
       },
       doors: B.entries.map(e => ({ id: e.id, at: e.at, half: e.id === 'E1' ? 7.5 : 3.8, dir: e.id === 'E1' ? [1, 0] : e.id === 'E3' ? [0, 1] : [.7071, .7071], in: e.id === 'E1' ? [0, 1] : e.id === 'E3' ? [-1, 0] : [-.7071, .7071] })),
       links: C.links
     };
+    const G = world.floors.G;
+    if (flights.length) for (let c = 0; c < G.walk.length; c++) { const h = B.stepAt('G', G.ox + c % G.w + .5, G.oy + (c / G.w | 0) + .5); G.steps[c] = h < 0 && h > B.lower.dz + .01 ? 1 : 0; }
+    return world;
   }
 
   // where you are on a stair or lift: u = 0 at the top, 1 at the bottom
@@ -473,6 +481,7 @@
           if (d < 45 && ((this.tick + i) % 6 === 0 || !A.see[i])) A.see[i] = F.sees(x, y, A.sx[i], A.sy[i]) ? 1 : 0;
           if (A.see[i]) { ex = dx / d; ey = dy / d; if (d < 4) slow = .35 + .65 * d / 4; } else { steer(F, this.field(goal), x, y, S.d); ex = S.d[0]; ey = S.d[1]; }
         } else continue;
+        if (F.steps[F.cell(x, y)]) slow *= .6;
 
         /* who is near */
         const H = this.hash[lv], cx = (x - F.ox) / 6 | 0, cy = (y - F.oy) / 6 | 0, squeeze = A.stuck[i] ? Math.max(.45, 1 - .2 * A.stuck[i]) : 1;
