@@ -126,7 +126,7 @@ export function mountExplorer(root, opts = {}) {
 
   /* ---------- controls ---------- */
   const outFmt = {
-    cutZ: v => v >= 85 ? 'Roof' : ft(v), cutY: v => `${ft(v).slice(1)} S`, cutX: v => `${ft(v).slice(1)} W`,
+    cutZ: v => v >= 90 ? 'Roof' : ft(v), cutY: v => `${ft(v).slice(1)} S`, cutX: v => `${ft(v).slice(1)} W`,
     explode: v => Math.round(v * 100) + '%', upper: v => Math.round(v * 100) + '%'
   };
   function syncControls() {
@@ -354,9 +354,10 @@ export function mountExplorer(root, opts = {}) {
     <g class="you" style="display:none"><path d="M0 0 L-9 -16 A18 18 0 0 1 9 -16 Z"/><circle r="2.6"/></g>
     <text class="kst" x="100" y="${111.3 + 12}" text-anchor="middle">SUTTER ST</text>
     <text class="kst" x="${216 + 6}" y="50" transform="rotate(90 222 50)" text-anchor="middle">GRANT AVE</text>
-    <g class="kn" transform="translate(-52 118) rotate(${-B.geo.bearingY})"><title>True north</title><path d="M0 -13 L5 6 L0 3 L-5 6 Z"/></g><text class="kst" x="-52" y="142" text-anchor="middle">N</text>`;
+    <g class="kn" transform="translate(-52 118) rotate(${-B.geo.bearingY})"><title>True north</title><path d="M0 -13 L5 6 L0 3 L-5 6 Z"/></g><text class="kst kn" x="-52" y="142" text-anchor="middle">N</text>`;
   function keyLevel(L) {
     kpLevel = L;
+    svg.querySelectorAll('.kn').forEach(e => { e.style.display = kpLevel === 'B' ? 'none' : ''; });     // the basement fills that corner
     root.querySelector('[data-kp-level]').textContent = L === 'G' ? 'Ground' : 'Basement';
     svg.querySelector('.kp-out').setAttribute('points', P(L === 'G' ? B.ground : B.basement));
     keyZones();

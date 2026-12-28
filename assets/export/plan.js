@@ -18,9 +18,11 @@ export function planOf(parts, B, level) {
   const cut = B.levels[level].ff + 4, layers = new Map(), loops = [], lines = [], texts = [];
   const on = (key, suffix = '', dash, color) => { const name = LAYERS[key].aia + suffix; layers.set(name, { name, color: color || COLOR[key], dash }); return name; };
   const loop = (l, layer, key, more) => loops.push({ loop: l, layer, key, ...more }), text = (s, x, y, h, layer) => texts.push({ s: plain(s), x, y, h, layer });
-  const here = parts.filter(p => p.level === level), slab = here.find(p => p.layer === 'slab');
-  loop(slab.outer, on('slab'), 'slab');
-  slab.holes.slice(0, slab.holes.length - (level === 'G' ? B.shafts.length : 0)).forEach(h => loop(h, on('slab', '-OPEN', 'Dashed', 6), 'open'));
+  const here = parts.filter(p => p.level === level), slabs = here.filter(p => p.layer === 'slab' && p.z0 < cut), slab = slabs[0];
+  const mean = l => points(l).reduce((t, p, i, q) => [t[0] + p[0] / q.length, t[1] + p[1] / q.length], [0, 0]), shafts = here.filter(p => p.layer === 'shaft').map(p => mean(p.outer));
+  const isShaft = h => shafts.some(s => Math.hypot(s[0] - mean(h)[0], s[1] - mean(h)[1]) < .1);
+  slabs.forEach(s => loop(s.outer, on('slab'), 'slab'));
+  slabs.flatMap(s => s.holes).filter(h => !isShaft(h)).forEach(h => loop(h, on('slab', '-OPEN', 'Dashed', 6), 'open'));
   for (const p of here.filter(p => p.kind === 'room')) {
     const z = p.zone, q = points(p.loop), mid = i => (Math.min(...q.map(v => v[i])) + Math.max(...q.map(v => v[i]))) / 2;
     const [x, y] = z.eye && inside(z.eye.at, q) ? z.eye.at : z.id === 'B9' ? [180, 122] : [mid(0), mid(1)], name = on('room', '-IDEN', undefined, 2);

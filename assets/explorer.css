@@ -221,6 +221,8 @@
 .xp-hud .hb span { font-size: 11px; color: rgba(255,255,255,.55); line-height: 1.45; }
 .xp-hud [data-exit] { flex: none; padding: 8px 14px; border-radius: 99px; background: #fff; color: #111; font-size: 12.5px; font-weight: 500; }
 .xp.pov .xp-card, .xp.pov .xp-zoom, .xp.pov .xp-foot { display: none; }
+.xp.pov .xp-north { right: 366px; }
+.xp.pov .xp-north::before { content: ''; position: absolute; left: -11px; top: 0; width: 74px; height: 74px; border-radius: 50%; background: var(--x-panel, #fff); opacity: .85; }
 .xp.pov .xp-canvas canvas { cursor: grab; }
 .xp.pov .xp-canvas canvas:active { cursor: grabbing; }
 .xp-key .you path { fill: var(--x-acc); fill-opacity: .25; }
@@ -259,3 +261,5 @@
   .xp .xp-exp-open { margin: 0 -10px; }
 }
 .xp:has(.xp-export:not([hidden])) .xp-card { display: none; }
+
+@media (max-width: 900px) { .xp.pov .xp-north { right: 24px; } }

@@ -14,7 +14,7 @@
          xf, when given, is a right-handed unit frame { o, x, y, z }: the loop is drawn in (x, y) and extruded
          along z, so a local point (u, v, w) sits at o + u x + v y + w z. Without it the prism stands upright.
      { kind: 'dome', c, r, h, z0 }                           half an ellipsoid, a surface with no thickness
-     { kind: 'room', loop, z0, zone }                        a room outline at floor level
+     { kind: 'room', loop, z0, zone, pieces }                a room outline at floor level; pieces when its floor has a step
      { kind: 'curve', pts: [[x, y, z], ...], label }         a drawn line
    and carries level ('B' | 'G' | 'U'), layer (a key of LAYERS) and name.
    window.BLDG_DETAIL (assets/detail.js, generated from the detailed model) adds trim, casework, lighting,
@@ -150,10 +150,12 @@ export function buildSolids(B) {
       let a = mate(s, s.a), b = mate(s, s.b);
       if (a && !same(a.b, s.a)) a = L(a.b, a.a);
       if (b && !same(b.a, s.b)) b = L(b.b, b.a);
-      prism(level, 'wall', `Partition ${level}${i + 1}`, strip(s, B.walls[level][i][4] || .8, a, b), z0, z1);
+      const lowHere = level === 'G' && inLow(...mid(s));
+      prism(level, 'wall', `Partition ${level}${i + 1}`, strip(s, B.walls[level][i][4] || .8, a, b), lowHere ? z0 + dz : z0, z1);
     });
   };
-  const columns = (level, z0, z1) => B.columns[level].forEach(([x, y], i) => box(level, 'column', `Column ${level}${i + 1}`, x - 1.33, y - 1.33, x + 1.33, y + 1.33, z0, z1));
+  const columns = (level, z0, z1) => B.columns[level].forEach(([x, y], i) => box(level, 'column', `Column ${level}${i + 1}`, x - 1.33, y - 1.33, x + 1.33, y + 1.33,
+    level === 'G' && [[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([u, v]) => inLow(x + u, y + v)) ? z0 + dz : z0, z1));
 
   // Basement
   prism('B', 'slab', 'Basement slab', basement, -16, -15);
@@ -163,8 +165,32 @@ export function buildSolids(B) {
   columns('B', -15, -1.5);
   shafts.forEach((s, i) => prism('B', 'shaft', `Shaft ${i + 1}, basement`, s, -15, 0));
 
-  // Ground
-  prism('G', 'slab', 'Ground slab', ground, -1.5, 0, [...openings, ...shafts]);
+  // Ground. The lower floor (Grant Hall and its galleries, B.lower) has its own slab, and walls, columns and shafts
+  // there start from it
+  const lo = B.lower, dz = lo ? lo.dz : 0, inLow = (x, y) => !!lo && B.floorAt('G', x, y) < Lv.G.ff;
+  const mid = s => [(start(s)[0] + end(s)[0]) / 2, (start(s)[1] + end(s)[1]) / 2];
+  const centre = l => { const q = points(l); return [0, 1].map(k => (Math.min(...q.map(v => v[k])) + Math.max(...q.map(v => v[k]))) / 2); };
+  const lowShafts = shafts.filter(l => inLow(...centre(l)));
+  prism('G', 'slab', 'Ground slab', lo ? polygon(lo.raised, B.corner) : ground, -1.5, 0, [...openings, ...shafts.filter(l => !lowShafts.includes(l))]);
+  if (lo) {
+    const low = polygon(lo.poly);
+    prism('G', 'slab', 'Lower floor slab', low, dz - 1, dz, lowShafts);
+    // a plinth under the outside walls of the lower floor, up to the street
+    const onOutline = ([x, y]) => B.ground.some((a, i) => { const b = B.ground[(i + 1) % B.ground.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return Math.abs((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / l < 1e-6 && (x - a[0]) * (b[0] - x) + (y - a[1]) * (b[1] - y) >= -1e-9; });
+    const edge = low.filter(s => onOutline(mid(s)));
+    edge.forEach((s, i) => prism('G', 'exterior', `Lower floor plinth ${i + 1}`, strip(s, 2), dz, 0));
+    // flights of four treads, 11" going, five even risers from the upper floor down to the lower
+    const n = 5, rise = -dz / n, going = 11 / 12;
+    lo.steps.forEach((f, j) => {
+      const off = onOutline([(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2]) ? 1 : 0;      // an entry: the treads start inside the wall
+      for (let k = 1; k < n; k++) {
+        const d0 = off + (k - 1) * going, d1 = off + k * going, [dx, dy] = f.down;
+        const q = [[f.a[0] + dx * d0, f.a[1] + dy * d0], [f.b[0] + dx * d0, f.b[1] + dy * d0], [f.b[0] + dx * d1, f.b[1] + dy * d1], [f.a[0] + dx * d1, f.a[1] + dy * d1]];
+        const loop = polyLoop(area(polyLoop(q)) > 0 ? q : q.reverse());
+        prism('G', 'stair', `Lower floor step ${j + 1}, tread ${k}`, loop, dz - 1, -k * rise);
+      }
+    });
+  }
   prism('G', 'street', 'Street and sidewalk', basement, -1.5, -.2, [ground], { lid: true });
   const runs = B.facade.map(f => ({ f, s: segment(f.a, f.b, B.corner) })), N = runs.length;
   let head = null;                                         // neighbouring header pieces round the corner join into one
@@ -183,7 +209,7 @@ export function buildSolids(B) {
   partitions('G', 0, 14);
   columns('G', 0, 19.5);
   prism('G', 'slab', 'Level 2 slab', inset(ground, 1), 19.5, 21, shafts);
-  shafts.forEach((s, i) => prism('G', 'shaft', `Shaft ${i + 1}, ground`, s, 0, 21));
+  shafts.forEach((s, i) => prism('G', 'shaft', `Shaft ${i + 1}, ground`, s, lowShafts.includes(s) ? dz : 0, 21));
 
   // The Clearing: glass rail
   openings[0].forEach((s, i, r) => prism('G', 'glass', `Clearing rail ${i + 1}`, strip(s, .2, r[(i + 3) % 4], r[(i + 1) % 4]), 0, 3.5));
@@ -208,18 +234,65 @@ export function buildSolids(B) {
   const detail = B.detail || globalThis.BLDG_DETAIL;
   if (!detail || !detail.parts.some(p => p.layer === 'vault')) parts.push({ kind: 'dome', level: 'G', layer: 'vault', name: 'Rotunda vault', c: [o.cx, o.cy], r: 16.5, h: 7.5, z0: 12 });
   if (detail) for (const d of detail.parts) parts.push({ kind: 'prism', holes: [], ...d, detail: d.layer !== 'vault' });
+  if (lo) underLower();
+
+  /** Under the lower floor the basement ceiling is lower too. Beams drop with the slab, columns and light drops stop at
+      it, and ducts, trays and sprinklers end at its edge: where they run below it is not known. Field verify. */
+  function underLower() {
+    const under = dz - 1, drop = under + 1.5, set = lo.poly;
+    // where a line along x (k = 0) or y (k = 1) at c is inside the lower floor
+    const spans = (k, c) => {
+      const t = [];
+      set.forEach((a, i) => { const b = set[(i + 1) % set.length]; if (a[1 - k] > c !== b[1 - k] > c) t.push(a[k] + (c - a[1 - k]) / (b[1 - k] - a[1 - k]) * (b[k] - a[k])); });
+      t.sort((x, y) => x - y); return t.flatMap((v, i) => i % 2 ? [] : [[v, t[i + 1]]]);
+    };
+    const out = [];
+    for (const p of parts) {
+      if (p.level !== 'B' || p.kind !== 'prism' || !['column', 'services', 'trim'].includes(p.layer)) { out.push(p); continue; }
+      const f = p.xf, q = points(p.outer), r = [0, 1].map(k => [Math.min(...q.map(v => v[k])), Math.max(...q.map(v => v[k]))]);
+      let k, box2, top, sign = 1;                        // run axis, its extent in plan, top height
+      if (!f) { box2 = r; top = p.z1; k = r[0][1] - r[0][0] > r[1][1] - r[1][0] ? 0 : 1; }
+      else {
+        k = Math.abs(f.z[0]) > .5 ? 0 : 1; sign = Math.sign(f.z[k]);
+        if (Math.abs(f.z[k]) < .999 || f.y[2] < .999 || f.x[1 - k] < .999) { out.push(p); continue; }
+        const run = [p.z0, p.z1].map(w => f.o[k] + sign * w).sort((x, y) => x - y), side = r[0].map(u => f.o[1 - k] + u);
+        box2 = k ? [side, run] : [run, side]; top = f.o[2] + r[1][1];
+      }
+      const [a, b] = box2[k], c = (box2[1 - k][0] + box2[1 - k][1]) / 2;
+      const hit = top > under ? spans(k, c).map(([u, v]) => [Math.max(u, a), Math.min(v, b)]).filter(([u, v]) => v - u > .01) : [];
+      if (!hit.length) { out.push(p); continue; }
+      if (!f && b - a < 3) {                             // an upright piece: under the slab, or gone
+        if ((a + b) / 2 <= hit[0][0] || (a + b) / 2 >= hit[0][1]) out.push(p); else if (p.z0 < under - .5) out.push({ ...p, z1: under });
+        continue;
+      }
+      const cut = (u, v, name, more = {}) => {
+        if (v - u < .05) return;
+        if (f) { const w = [u, v].map(t => sign * (t - f.o[k])).sort((x, y) => x - y); out.push({ ...p, name, z0: w[0], z1: w[1] }); }
+        else out.push({ ...p, name, outer: k ? rect(r[0][0], u, r[0][1], v) : rect(u, r[1][0], v, r[1][1]), ...more });
+      };
+      let at = a;
+      for (const [u, v] of hit) {
+        cut(at, u, p.name); at = v;
+        if (/beam/i.test(p.name)) cut(u, v, `${p.name}, lowered`, { z0: p.z0 + drop, z1: p.z1 + drop });
+      }
+      cut(at, b, at === a ? p.name : `${p.name}, far side`);
+    }
+    parts.splice(0, parts.length, ...out);
+  }
 
   // The White House above
   [Lv.L3, Lv.L4, Lv.L5, Lv.R].forEach(v => prism('U', 'slab', `${v.name} plate`, ground, v.ff - 1.2, v.ff, shafts));
-  shafts.forEach((s, i) => prism('U', 'shaft', `Shaft ${i + 1}, above`, s, 21, 85));
-  prism('U', 'mass', 'Upper floors massing', ground, 21, 85);
+  shafts.forEach((s, i) => prism('U', 'shaft', `Shaft ${i + 1}, above`, s, 21, Lv.R.ff));
+  prism('U', 'mass', 'Upper floors massing', ground, 21, Lv.R.ff);
   const line = (...pts) => parts.push({ kind: 'curve', level: 'U', layer: 'bays', name: 'Window bay', pts });
-  const bay = (a, b, n) => { for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; line([x, y, 21], [x, y, 85]); } };
+  const bay = (a, b, n) => { for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; line([x, y, 21], [x, y, Lv.R.ff]); } };
   bay([0, 0], [189, 0], 18); bay([216, 27], [216, 111.3], 9);
-  [27, 32, 47, 52, 62, 67, 77, 82].forEach(z => { line([0, 0, z], [189, 0, z]); line([216, 27, z], [216, 111.3, z]); });
+  // sill and head of each floor's windows
+  [Lv.L2, Lv.L3, Lv.L4, Lv.L5].flatMap(v => [v.ff + 6, v.ff + 11]).forEach(z => { line([0, 0, z], [189, 0, z]); line([216, 27, z], [216, 111.3, z]); });
 
   // Rooms and the ground floor column grid
-  B.zones.forEach(z => parts.push({ kind: 'room', level: z.level, layer: 'room', name: `${z.id} ${z.name}`, loop: polygon(z.poly, B.corner), z0: Lv[z.level].ff, zone: z }));
+  B.zones.forEach(z => parts.push({ kind: 'room', level: z.level, layer: 'room', name: `${z.id} ${z.name}`, loop: polygon(z.poly, B.corner), z0: B.floorsOf ? B.floorsOf(z)[0].ff : Lv[z.level].ff, zone: z,
+    ...(B.floorsOf && B.floorsOf(z).length > 1 && { pieces: B.floorsOf(z).map(q => ({ loop: polygon(q.poly, B.corner), z0: q.ff })) }) }));      // a room on two floor levels
   const g = B.grid;
   Object.entries(g.x).forEach(([k, x]) => parts.push({ kind: 'curve', level: 'G', layer: 'grid', name: `Grid ${k}`, label: k, pts: [[x, -12, 0], [x, 120, 0]] }));
   Object.entries(g.y).forEach(([k, y]) => parts.push({ kind: 'curve', level: 'G', layer: 'grid', name: `Grid ${k}`, label: k, pts: [[-12, y, 0], [228, y, 0]] }));
@@ -243,7 +316,7 @@ export function faces(part, step) {
     }
     return out;
   }
-  if (part.kind === 'room') return cap([part.loop], part.z0, 1, step);
+  if (part.kind === 'room') return (part.pieces || [part]).flatMap(q => cap([q.loop], q.z0, 1, step));
   if (part.kind !== 'prism') return out;
   const { z0, z1, xf } = part, loops = [part.outer, ...part.holes];
   out.push(...cap(loops, z1, 1, step), ...cap(loops, z0, -1, step));

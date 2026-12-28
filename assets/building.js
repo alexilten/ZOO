@@ -18,10 +18,12 @@ window.BLDG = (() => {
     B:  { name: 'Basement', ff: -15, ceil: -3.5, clear: '11′-6″' },
     G:  { name: 'Ground',   ff: 0,   ceil: 14,   clear: '14′-0″', structure: 19.5 },
     L2: { name: 'Level 2',  ff: 21 },
-    L3: { name: 'Level 3',  ff: 42 },
-    L4: { name: 'Level 4',  ff: 57 },
-    L5: { name: 'Level 5',  ff: 72 },
-    R:  { name: 'Roof',     ff: 85 }
+    // Upper floors: the roof is about 98' above the Grant/Sutter pavement in the USGS laser scan, not the 85' assumed
+    // before. Levels 3 to 5 keep their old spacing, stretched to fit. Field verify.
+    L3: { name: 'Level 3',  ff: 46.25 },
+    L4: { name: 'Level 4',  ff: 64.25 },
+    L5: { name: 'Level 5',  ff: 82.5 },
+    R:  { name: 'Roof',     ff: 98, verify: 'Scanned, about 98 ft above the corner pavement' }
   };
 
   // Ground floor outline, counter-clockwise from the Sutter/west corner
@@ -95,6 +97,47 @@ window.BLDG = (() => {
         [130, 83.7], [155.8, 83.7], [181.1, 83.7]],
     B: [...[18, 44.2, 77.1, 103.2, 129.1].flatMap(x => [[x, 0], [x, 33.5], [x, 58.8], [x, 84.3], [x, 109.3]]),
         [155.2, 33.5], [155.2, 58.8], [155.2, 109.3], [180.7, 105], [211, 105], [211, 58.8]]
+  };
+
+  // A lower floor, read from the 360 photos of December 23, not measured: Grant Hall, Gallery 5 and the north part of
+  // Gallery 6 sit five steps (about 2'-11") below the rest of the ground floor. Steps go up to the Grant doors and up
+  // again to the Corner Window (captures 021, 022, 024). Where the lower floor meets the upper one without a wall, a
+  // flight of four treads makes up the difference; those at the west openings are assumed. Field verify.
+  const lower = {
+    dz: -2.92, verify: 'Floor level, five risers at about 7", read from photos',
+    poly: [[155.8, 40.3], [181.1, 40.3], [181.1, 83.7], [216, 83.7], [216, 111.3], [155.8, 111.3]],
+    raised: [[0, 0], ...arc, [216, 83.7], [181.1, 83.7], [181.1, 40.3], [155.8, 40.3], [155.8, 111.3], [96.4, 111.3], [96.4, 91.5], [48.3, 91.5], [48.3, 83.5], [20.4, 83.5], [0, 49.5]],
+    // flights: [x0, y0, x1, y1] along the upper edge, and the way down into the lower floor
+    steps: [
+      { a: [155.8, 40.3], b: [181.1, 40.3], down: [0, 1] },      // inside Gallery 6 (capture 024)
+      { a: [181.1, 40.3], b: [181.1, 54.75], down: [-1, 0] },    // through the arch from the Corner Window (capture 022)
+      { a: [187.73, 83.7], b: [216, 83.7], down: [0, 1] },       // Corner Window to Grant Hall
+      { a: [216, 93], b: [216, 101], down: [-1, 0], off: 1 },            // up to the Grant doors (capture 021)
+      { a: [155.8, 40.3], b: [155.8, 52.35], down: [1, 0] },     // from Encounter Room 4, assumed
+      { a: [155.8, 64.38], b: [155.8, 76.41], down: [1, 0] },    // assumed
+      { a: [155.8, 89.65], b: [155.8, 101.68], down: [1, 0] }    // from Guest Services, assumed
+    ],
+    cuts: { G13: 40.3 }                                          // rooms split by the step: the y of the line
+  };
+  const within = ([x, y], q) => q.reduce((c, a, i) => { const b = q[(i + 1) % q.length]; return (a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] ? !c : c; }, false);
+  /** Floor height at a point of a level, with the lower floor. */
+  const floorAt = (level, x, y) => levels[level].ff + (level === 'G' && within([x, y], lower.poly) ? lower.dz : 0);
+  /** The same, with the treads where a flight meets the lower floor: the height under someone's feet. */
+  const stepAt = (level, x, y) => {
+    const f = floorAt(level, x, y);
+    if (level !== 'G' || f === levels.G.ff) return f;
+    const n = 5, going = 11 / 12;
+    return lower.steps.reduce((h, { a, b, down, off = 0 }) => {
+      const d = (x - a[0]) * down[0] + (y - a[1]) * down[1] - off, w = down[0] ? [y, a[1], b[1]] : [x, a[0], b[0]];
+      return w[0] < w[1] || w[0] > w[2] || d >= (n - 1) * going ? h : Math.max(h, levels.G.ff + lower.dz * (d < 0 ? 0 : Math.floor(d / going) + 1) / n);
+    }, f);
+  };
+  /** A room's floor as pieces, each flat: [{ poly, ff }]. */
+  const floorsOf = z => {
+    const y = z.level === 'G' && lower.cuts[z.id];
+    if (y == null || y === false) { const c = z.poly.reduce((t, p) => [t[0] + p[0] / z.poly.length, t[1] + p[1] / z.poly.length], [0, 0]); return [{ poly: z.poly, ff: floorAt(z.level, ...c) }]; }
+    const clip = keep => { const out = []; z.poly.forEach((p, i) => { const q = z.poly[(i + 1) % z.poly.length], pi = keep(p), qi = keep(q); if (pi) out.push(p); if (pi !== qi) { const t = (y - p[1]) / (q[1] - p[1]); out.push([p[0] + t * (q[0] - p[0]), y]); } }); return out; };
+    return [{ poly: clip(p => p[1] <= y), ff: levels.G.ff }, { poly: clip(p => p[1] >= y), ff: levels.G.ff + lower.dz }];
   };
 
   // Openings through the ground slab
@@ -226,5 +269,5 @@ window.BLDG = (() => {
 
   const totals = { groundNet: 20376, basementNet: 40148, groundGross: 21259, basementGross: 41386, occupants: 1343 };
 
-  return { geo, levels, corner, ground, facade, basement, grid, walls, columns, voids, shafts, entries, cats, zones, totals };
+  return { geo, levels, corner, ground, facade, basement, grid, walls, columns, voids, shafts, entries, cats, zones, totals, lower, floorAt, stepAt, floorsOf };
 })();

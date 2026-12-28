@@ -6,8 +6,8 @@
 ------------------------------------------------------------------- */
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { createPhotoLayer } from './photo-layer.js';
-import { buildSolids, triangles } from './solids.js';
+import { createPhotoLayer } from './photo-layer.js?v=9';
+import { buildSolids, triangles } from './solids.js?v=9';
 
 const B = window.BLDG;
 const CX = 108, CY = 56;                       // plan centre, feet
@@ -196,19 +196,30 @@ export function createModel(host, opts = {}) {
   groups.G.add(new THREE.Mesh(voidGeo, voidMat));
   groups.G.add(new THREE.LineSegments(new THREE.EdgesGeometry(voidGeo), M.G.glassEdge));
 
+  const floorAt = (g, x, y) => B.floorAt ? B.floorAt(g, x, y) : Lv[g].ff;
+  const stepAt = B.stepAt || floorAt;
+  // each triangle laid on the floor under its middle, for flat shapes that cross onto the lower floor
+  const onFloors = (geo, g, lift) => {
+    const t = geo.index ? geo.toNonIndexed() : geo, P = t.attributes.position;
+    for (let i = 0; i < P.count; i += 3) {
+      const x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) / 3 + CX, y = CY - (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2)) / 3, f = floorAt(g, x, y) + lift;
+      for (let k = 0; k < 3; k++) P.setY(i + k, P.getY(i + k) + f);
+    }
+    return t;
+  };
+
   /* zones: coloured floor tiles you can hover and click */
   const zoneMesh = new Map();
   const zoneByMesh = new Map();
   B.zones.forEach(z => {
     const g = z.level;
-    const ff = Lv[g].ff;
+    const pieces = B.floorsOf ? B.floorsOf(z) : [{ poly: z.poly, ff: Lv[g].ff }], ff = pieces.find(q => inside(centroid(z.poly), q.poly))?.ff ?? pieces[0].ff;
     const hs = z.id === 'G8' ? [] : z.level === 'G' ? holes.filter(h => h !== clearingRect) : [];
-    const geo = flat(new THREE.ShapeGeometry(shapeOf(z.poly, hs.filter(h => inside(h[0], z.poly))), 24));
-    geo.translate(0, ff + .08, 0);
+    const geo = onFloors(flat(new THREE.ShapeGeometry(pieces.map(q => shapeOf(q.poly, hs.filter(h => inside(h[0], q.poly)))), 24)), g, .08);
     const m = mat(g, 'basic', { role: 'zone', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const mesh = new THREE.Mesh(geo, m);
     mesh.renderOrder = 2;
-    const outline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(z.poly.map(([x, y]) => W(x, y, ff + .12))),
+    const outline = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pieces.flatMap(q => q.poly.flatMap((p, i) => [p, q.poly[(i + 1) % q.poly.length]].map(([x, y]) => W(x, y, q.ff + .12))))),
       mat(g, 'line', { role: 'zoneLine' }));
     groups[g].add(mesh, outline);
     const c = centroid(z.poly);
@@ -235,7 +246,7 @@ export function createModel(host, opts = {}) {
   const orbMeshes = [...orbByMesh.keys()];
 
   /* site photos: floor markers, and the 360 photo that fades in over the model */
-  const shots = opts.photos ? createPhotoLayer({ ...opts.photos, scene, groups, W, Lv, mat, maxTexture: renderer.capabilities.maxTextureSize }) : null;
+  const shots = opts.photos ? createPhotoLayer({ ...opts.photos, scene, groups, W, Lv, floorAt: (g, x, y) => B.floorAt ? B.floorAt(g, x, y) : Lv[g].ff, mat, maxTexture: renderer.capabilities.maxTextureSize }) : null;
 
   /* people: one figure per permitted occupant, revealed by the crowd slider */
   const people = {};
@@ -253,7 +264,7 @@ export function createModel(host, opts = {}) {
         const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0);
         if (!inside([x, y], z.poly) || (z.level === 'G' && holes.some(h => inside([x, y], h)))) continue;
         if (eyes.some(([ex, ey, lv]) => lv === z.level && Math.hypot(x - ex, y - ey) < 6)) continue;
-        per[z.level].push({ x, y, r: rnd(), c: pal[Math.floor(rnd() * pal.length)], s: .9 + rnd() * .18, ff: Lv[z.level].ff });
+        per[z.level].push({ x, y, r: rnd(), c: pal[Math.floor(rnd() * pal.length)], s: .9 + rnd() * .18, ff: floorAt(z.level, x, y) });
         i++;
       }
     });
@@ -294,7 +305,7 @@ export function createModel(host, opts = {}) {
     }
     const { o, c } = live, k = { B: 0, G: 0 };
     for (let i = 0; i < n; i++) {
-      const q = i * stride, z = buf[q + 2], g = buf[q + 8] || z < -.5 ? 'B' : 'G', L = live[g], s = buf[q + 5];
+      const q = i * stride, g = buf[q + 8] || buf[q + 2] < -.5 ? 'B' : 'G', z = buf[q + 2] + (g === 'G' ? stepAt(g, buf[q], buf[q + 1]) - Lv.G.ff : 0), L = live[g], s = buf[q + 5];
       if (pov && Math.hypot(buf[q] - pov.x, buf[q + 1] - pov.y) < 3.2) continue;      // nobody inside the camera
       const j = k[g]++;
       o.scale.setScalar(s); o.rotation.y = Math.atan2(buf[q + 3], -buf[q + 4]);
@@ -313,9 +324,9 @@ export function createModel(host, opts = {}) {
     if (!h) { if (H) { H.mesh.visible = false; dirty = true; } return; }
     if (!H) {
       const polys = level === 'G' ? [B.ground] : B.zones.filter(z => z.level === 'B' && z.id !== 'B9').map(z => z.poly);
-      const shapes = polys.map(p => shapeOf(p, level === 'G' ? holes : [])), geo = flat(new THREE.ShapeGeometry(shapes, 24)), P = geo.attributes.position, uv = geo.attributes.uv;
+      if (level === 'G' && B.lower) polys.splice(0, 1, B.lower.raised, B.lower.poly);          // upper and lower floors, each flat
+      const shapes = polys.map(p => shapeOf(p, level === 'G' ? holes.filter(h => inside(h[0], p)) : [])), geo = onFloors(flat(new THREE.ShapeGeometry(shapes, 24)), level, .16), P = geo.attributes.position, uv = geo.attributes.uv;
       for (let i = 0; i < P.count; i++) uv.setXY(i, (P.getX(i) + CX - h.ox) / (h.w * h.cell), (CY - P.getZ(i) - h.oy) / (h.h * h.cell));
-      geo.translate(0, Lv[level].ff + .16, 0);
       const tex = new THREE.DataTexture(new Float32Array(h.w * h.h), h.w, h.h, THREE.RedFormat, THREE.HalfFloatType);
       tex.image.data = new Uint16Array(h.w * h.h); tex.magFilter = tex.minFilter = THREE.LinearFilter;
       const u = { uStops: { value: new Float32Array(6) }, uCols: { value: Array.from({ length: 6 }, () => new THREE.Color()) }, uLow: { value: 0 } };
@@ -383,7 +394,7 @@ export function createModel(host, opts = {}) {
     const off = OFF();
     for (const g of ['B', 'G', 'U']) {
       groups[g].position.y = off[g];
-      zPlanes[g].constant = S.cutZ + off[g] + (g === 'U' ? 0 : 0);
+      zPlanes[g].constant = (S.cutZ >= 90 ? 1e4 : S.cutZ) + off[g];          // the top of the slider shows the whole building
     }
     const xC = S.cutX - CX, yC = -(S.cutY - CY);
     pX.normal.set(S.xFlip ? 1 : -1, 0, 0); pX.constant = S.xOn > .5 ? (S.xFlip ? -xC : xC) : 9999;
@@ -418,7 +429,7 @@ export function createModel(host, opts = {}) {
     return cityLoad ||= import('./context.js?v=2').then(({ createCity }) => {
       const xs = B.basement.map(p => p[0]), ys = B.basement.map(p => p[1]);
       const hole = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-      city = createCity({ CX, CY, W, planes: [pX, pY], hole, corner: [B.basement[1], [hole[2], hole[1]], B.basement[2]], outline: B.ground, renderer, sun });
+      city = createCity({ CX, CY, W, planes: [pX, pY], hole, corner: [B.basement[1], [hole[2], hole[1]], B.basement[2]], outline: B.ground, height: Lv.R.ff, renderer, sun });
       scene.add(city.group);
       city.labels.forEach(([t, x, y, z, mark, b]) => {
         const el = document.createElement('div'); el.className = 'mlbl city' + (mark ? ' mark' : ''); el.textContent = t;
@@ -623,7 +634,7 @@ export function createModel(host, opts = {}) {
   /* step into a site photo; from another photo, walk there through the model */
   function enterPhoto(id) {
     const p = shots && shots.byId.get(id); if (!p) return;
-    const r = zoneMesh.get(p.rooms[0]), at = p.at || [80, 122], z = r.ff + opts.photos.site.eye;
+    const r = zoneMesh.get(p.rooms[0]), at = p.at || [80, 122], z = (p.at ? floorAt(r.g, ...at) : r.ff) + opts.photos.site.eye;
     const look = p.look ?? 0, jump = !pov || !p.at || (shots.shot && !shots.shot.at);
     const keepYaw = shots.shot && shots.shot.at && p.at;
     keys.clear(); povTw = null;
@@ -642,7 +653,7 @@ export function createModel(host, opts = {}) {
   function enterPov(id) {
     const r = zoneMesh.get(id); if (!r) return;
     leavePhoto();
-    const e = r.z.eye || {}, at = e.at || r.c, z = r.ff + EYE;
+    const e = r.z.eye || {}, at = e.at || r.c, z = floorAt(r.g, ...at) + EYE;
     if (!pov) {
       openPov(at, z, e.look ?? yawTo(at[0], at[1], 108, 56));
     } else {
@@ -666,10 +677,10 @@ export function createModel(host, opts = {}) {
   function walkTo(x, y) {
     const g = levelAt(pov.z), outline = g === 'G' ? B.ground : B.basement;
     if (!inside([x, y], outline) || (g === 'G' && holes.some(h => inside([x, y], h)))) return;
-    povTw = { from: { x: pov.x, y: pov.y, z: pov.z, yaw: pov.yaw }, to: { x, y, z: pov.z, yaw: pov.yaw }, t0: performance.now(), ms: 900 };
+    povTw = { from: { x: pov.x, y: pov.y, z: pov.z, yaw: pov.yaw }, to: { x, y, z: pov.z + stepAt(g, x, y) - stepAt(g, pov.x, pov.y), yaw: pov.yaw }, t0: performance.now(), ms: 900 };
   }
   function tryMove(dx, dy) {
-    const g = levelAt(pov.z), ff = Lv[g].ff, nx = pov.x + dx, ny = pov.y + dy;
+    const g = levelAt(pov.z), ff = stepAt(g, pov.x, pov.y), nx = pov.x + dx, ny = pov.y + dy;
     const outline = g === 'G' ? B.ground : B.basement;
     if (!inside([nx, ny], outline) || (g === 'G' && holes.some(h => inside([nx, ny], h)))) return false;
     const from = W(pov.x, pov.y, ff + 3), dir = W(nx, ny, ff + 3).sub(from), len = dir.length();
@@ -677,6 +688,7 @@ export function createModel(host, opts = {}) {
     const hit = ray.intersectObjects(walls.filter(m => m.parent === groups[g]), false)[0];
     ray.far = Infinity;
     if (hit) return false;
+    pov.z += stepAt(g, nx, ny) - ff;                                    // down or up the steps to the lower floor
     pov.x = nx; pov.y = ny;
     return true;
   }
@@ -774,7 +786,7 @@ export function createModel(host, opts = {}) {
       let show = false;
       if (L.kind === 'zone' && L.g === g && L.id !== pov.zone.id && orbs.get(L.id) && !(shots && shots.covers)) {
         const o = orbs.get(L.id);
-        tmp.copy(W(o.at[0], o.at[1], Lv[g].ff + 8));
+        tmp.copy(W(o.at[0], o.at[1], floorAt(g, ...o.at) + 8));
         const d = tmp.distanceTo(eye);
         if (d < 150) {
           const dir = tmp.clone().sub(eye).normalize();

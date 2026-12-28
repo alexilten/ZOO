@@ -15,7 +15,7 @@ const THEME = {
   night: { ground: '#1a1816', road: '#100f0e', line: '#3b3630', park: '#1c211a', rail: '#38322c', wall: '#2a2622', edge: '#a08d78', edgeA: .3, poche: '#6b5c4d', tree: '#2c3328', win: '#141210', winA: .75, lit: 1 }
 };
 
-export function createCity({ CX, CY, W, planes, hole, corner, outline, renderer, sun }) {
+export function createCity({ CX, CY, W, planes, hole, corner, outline, height = 85, renderer, sun }) {
   const group = new THREE.Group();
   const [RX0, RY0, RX1, RY1] = D.rect, N = D.b.length;
   const front = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e6);        // clears the foreground in elevations
@@ -207,7 +207,7 @@ export function createCity({ CX, CY, W, planes, hole, corner, outline, renderer,
     mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = depth;
     group.add(mesh, cap, lines);
     // the site's own building throws a shadow too, without being drawn here
-    const sh = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x - CX, y - CY))), { depth: 85, bevelEnabled: false }); sh.rotateX(-Math.PI / 2);
+    const sh = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x - CX, y - CY))), { depth: height, bevelEnabled: false }); sh.rotateX(-Math.PI / 2);
     const n = sh.attributes.position.count; sh.setAttribute('aB', new THREE.Float32BufferAttribute(new Float32Array(n), 1)); sh.setAttribute('aG', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
     const ghost = new THREE.Mesh(sh, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     ghost.castShadow = true; ghost.customDepthMaterial = always(patch(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), 'solid')); group.add(ghost);

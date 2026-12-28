@@ -89,7 +89,7 @@ export function writeIfc(parts, B, info) {
       element(p, [put(`IFCTRIANGULATEDFACESET(${put(`IFCCARTESIANPOINTLIST3D((${[...keys.keys()]}))`)},$,.F.,(${idx}),$)`)], 'Tessellation');
     } else if (p.kind === 'room') {
       const z = p.zone, l = B.levels[z.level], h = z.level === 'G' ? l.ceil : l.ceil - l.ff;
-      const solid = paint(extrude(p.loop, [], 0, h), B.cats[z.cat].color, .3);
+      const solid = paint(extrude(p.loop, [], z.level === 'G' ? p.z0 : 0, h), B.cats[z.cat].color, .3);
       const id = put(`IFCSPACE(${guid('room' + z.id)},$,${str(z.id)},${str(z.day)},${str(B.cats[z.cat].name)},${place(s.pl, 0)},${shape('SweptSolid', [solid])},${str(z.name)},.ELEMENT.,.INTERNAL.,$)`);
       s.rooms.push(id);
       const text = { Program: B.cats[z.cat].name, Ceiling: z.ceil, Day: z.day, 'After Dark': z.night, Tech: z.tech, 'Field verify': z.verify };
