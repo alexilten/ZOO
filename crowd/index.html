@@ -8,18 +8,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,200..600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/explorer.css?v=5">
-<link rel="stylesheet" href="../assets/flow.css?v=5">
+<link rel="stylesheet" href="../assets/explorer.css?v=8">
+<link rel="stylesheet" href="../assets/flow.css?v=8">
 <style>html,body{margin:0;height:100%;overflow:hidden} #app{position:fixed;inset:0}
 .back{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:5}</style>
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.min.js" } }</script>
 </head>
 <body>
   <div id="app"></div>
-  <script src="../assets/building.js?v=5"></script>
-  <script src="../assets/crowd-data.js?v=5"></script>
+  <script src="../assets/building.js?v=8"></script>
+  <script src="../assets/crowd-data.js?v=8"></script>
   <script type="module">
-    import { mountCrowd } from '../assets/flow.js?v=5';
+    import { mountCrowd } from '../assets/flow.js?v=8';
     const x = mountCrowd(document.getElementById('app'), { base: '../' });
     const q = new URLSearchParams(location.search), p = {};      // ?day=dj&people=600&at=22&heat=dwell
     if (q.get('day') in window.CROWD.days) p.day = q.get('day');

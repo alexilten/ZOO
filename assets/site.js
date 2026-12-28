@@ -3,9 +3,9 @@
    Same engine as the Jeddah Tower site, with a live 3D stage and
    the Explorer mounted as a full-bleed page.
 ------------------------------------------------------------------- */
-import { createModel } from './model.js';
-import { mountExplorer } from './explorer.js';
-import { mountCrowd } from './flow.js';
+import { createModel } from './model.js?v=8';
+import { mountExplorer } from './explorer.js?v=8';
+import { mountCrowd } from './flow.js?v=8';
 
 const S = window.SITE;
 const track = document.getElementById('track');

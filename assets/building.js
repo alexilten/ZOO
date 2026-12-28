@@ -21,10 +21,11 @@ window.BLDG = (() => {
   };
 
   // Ground floor outline, counter-clockwise from the Sutter/west corner
+  const corner = { cx: 189, cy: 27, r: 27 };  // corner glazing, Sutter to Grant
   const arc = [];
-  for (let i = 0; i <= 12; i++) {           // corner glazing, Sutter to Grant, r = 27'
+  for (let i = 0; i <= 12; i++) {
     const a = -Math.PI / 2 + (i / 12) * Math.PI / 2;
-    arc.push([189 + 27 * Math.cos(a), 27 + 27 * Math.sin(a)]);
+    arc.push([corner.cx + corner.r * Math.cos(a), corner.cy + corner.r * Math.sin(a)]);
   }
   const ground = [[0, 0], ...arc, [216, 111.3], [96.4, 111.3], [96.4, 91.5], [48.3, 91.5], [48.3, 83.5], [20.4, 83.5], [0, 49.5]];
 
@@ -217,5 +218,5 @@ window.BLDG = (() => {
 
   const totals = { groundNet: 20376, basementNet: 40148, groundGross: 21259, basementGross: 41386, occupants: 1343 };
 
-  return { levels, ground, facade, basement, grid, walls, columns, voids, shafts, entries, cats, zones, totals };
+  return { levels, corner, ground, facade, basement, grid, walls, columns, voids, shafts, entries, cats, zones, totals };
 })();

@@ -4,7 +4,9 @@
    embedded = inside the page deck: a plain wheel turns the page,
    a pinch (ctrl + wheel) zooms the model.
 ------------------------------------------------------------------- */
-import { createModel, VIEWS } from './model.js';
+import { createModel, VIEWS } from './model.js?v=8';
+import { mountVisit } from './visit.js';
+import { mountExport } from './export-panel.js';
 
 const B = window.BLDG;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,7 +28,7 @@ export function mountExplorer(root, opts = {}) {
   root.innerHTML = `
     <div class="xp-canvas"></div>
     <header class="xp-top">
-      <div class="xp-brand"><span class="caps">NUZOO</span><b>256 Grant</b><span class="caps xp-live">Explorer</span></div>
+      <div class="xp-brand"><span class="caps">NUZOO</span><b>256 Grant</b><span class="caps xp-live">Explorer</span><button class="xp-exp-open" aria-expanded="false">Export</button></div>
       <div class="seg xp-views" role="tablist">
         <button data-view="axon" class="on">Axon</button><button data-view="plan">Plan</button>
         <button data-view="section">Section A</button><button data-view="long">Section B</button>
@@ -83,6 +85,7 @@ export function mountExplorer(root, opts = {}) {
 
       <section>
         <h4 class="caps">Layers</h4>
+        <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-city><i></i>Surrounding city</label></div><small class="aside" data-city-note></small></div>
         <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-orbs checked><i></i>Room orbs</label><small class="aside">Click one to step inside</small></div></div>
         <div class="ctl"><div class="row"><label class="tog"><input type="checkbox" data-people><i></i>People</label><output data-crowd>60% of capacity</output></div>
           <input type="range" data-crowd-r min="0" max="1" step=".01" value=".6"></div>
@@ -108,13 +111,15 @@ export function mountExplorer(root, opts = {}) {
     <div class="xp-lightbox" hidden></div>`;
 
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
-  const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 }, orbs: true, safeRight: 370 });
+  const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 }, orbs: true, safeRight: 370,
+    photos: window.VISIT && { site: window.VISIT, base: opts.base || '' } });
   const S = model.state;
+  mountExport(root, model, $('.xp-exp-open'));
   if (embedded) {
     model.three.renderer.domElement.addEventListener('wheel', e => {
       if (model.pov || !e.ctrlKey) return;     // plain wheel bubbles up to the deck
       e.preventDefault(); e.stopPropagation();
-      model.set({ zoom: Math.max(.45, Math.min(9, S.zoom * Math.exp(-e.deltaY * .01))) });
+      model.set({ zoom: Math.max(model.city ? .16 : .45, Math.min(9, S.zoom * Math.exp(-e.deltaY * .01))) });
     }, { passive: false });
   }
 
@@ -165,7 +170,7 @@ export function mountExplorer(root, opts = {}) {
   $$('[data-z]').forEach(b => b.addEventListener('click', () => {
     const z = b.dataset.z;
     if (z === 'fit') model.to({ zoom: 1, tx: 0, ty: S.elev < 5 ? 25 : 0, tz: 0 }, 700);
-    else model.to({ zoom: Math.max(.45, Math.min(9, S.zoom * (z === 'in' ? 1.35 : 1 / 1.35))) }, 350);
+    else model.to({ zoom: Math.max(model.city ? .16 : .45, Math.min(9, S.zoom * (z === 'in' ? 1.35 : 1 / 1.35))) }, 350);
   }));
 
   /* day / after dark */
@@ -213,6 +218,27 @@ export function mountExplorer(root, opts = {}) {
   peopleT.addEventListener('change', crowd);
   crowdR.addEventListener('input', () => { peopleT.checked = true; crowd(); });
 
+  /* surrounding city: off until asked for; pull back to take it in, and return on the way out */
+  const cityT = $('[data-city]'), cityNote = $('[data-city-note]'), CITY_ZOOM = .5;
+  const NOTE = 'Real blocks and heights around the site', CREDIT = 'Data © OpenStreetMap contributors, USGS lidar. Windows are illustrative.';
+  cityNote.textContent = NOTE;
+  let cityBack = null;
+  async function setCity(on) {
+    cityT.checked = on; root.classList.toggle('city', on);
+    if (on) {
+      cityNote.textContent = 'Loading…';
+      try { await model.setCity(true); cityNote.textContent = CREDIT; }
+      catch { cityT.checked = false; root.classList.remove('city'); model.setCity(false); cityNote.textContent = 'Could not load. Try again.'; return; }
+      if (!cityT.checked) return;
+      if (!model.pov && S.elev > 14 && S.zoom > CITY_ZOOM && S.zoom <= 1.2) { cityBack = S.zoom; model.to({ zoom: CITY_ZOOM }, 1400); }
+    } else {
+      model.setCity(false); cityNote.textContent = NOTE;
+      if (!model.pov && (S.zoom < .45 || (cityBack && Math.abs(S.zoom - CITY_ZOOM) < .02))) model.to({ zoom: cityBack || 1 }, 900);
+      cityBack = null;
+    }
+  }
+  cityT.addEventListener('change', () => setCity(cityT.checked));
+
   /* eye level */
   const hud = $('.xp-hud');
   $('[data-exit]').addEventListener('click', () => model.exitPov());
@@ -228,7 +254,8 @@ export function mountExplorer(root, opts = {}) {
     if (kpLevel !== z.level) keyLevel(z.level);
     current = z; rooms(); keyZones();
   });
-  model.on('povmove', p => drawYou(p));
+  model.on('povmove', p => drawYou(model.photo && !model.photo.at ? null : p));
+  const visit = window.VISIT ? mountVisit({ root, model, base: opts.base || '', openRoom: id => openRoom(id, true) }) : null;
 
   /* rooms list */
   function rooms() {
@@ -286,6 +313,7 @@ export function mountExplorer(root, opts = {}) {
       <div class="use ${night ? '' : 'now'}"><span class="caps">Day · 9–6</span><p>${esc(z.day)}</p></div>
       <div class="use ${night ? 'now' : ''}"><span class="caps">After Dark · 6–12</span><p>${esc(z.night)}</p></div>
       ${z.id !== 'B9' ? `<button class="enter" data-enter="${z.id}">Step inside <span>→</span></button>` : ''}
+      ${visit ? visit.card(z) : ''}
       ${z.tech ? `<p class="tech"><span class="caps">Encounter / tech</span>${esc(z.tech)}</p>` : ''}
       ${z.verify ? `<p class="verify"><span class="caps">Field verify</span>${esc(z.verify)}</p>` : ''}
       ${media.length ? `<div class="strip">${media.map((m, i) => `<button data-media="${i}" title="${m.cap}">${m.t === 'img'
@@ -309,6 +337,7 @@ export function mountExplorer(root, opts = {}) {
   svg.innerHTML = `
     <g class="kz"></g>
     <polygon class="kp-out" points=""></polygon>
+    <g class="kphotos"></g>
     <g class="kcut"><line class="ky" x1="-70" x2="230"/><rect class="kyh" x="-70" width="300" height="8"/>
       <line class="kx" y1="-22" y2="150"/><rect class="kxh" y="-22" width="8" height="172"/></g>
     <g class="you" style="display:none"><path d="M0 0 L-9 -16 A18 18 0 0 1 9 -16 Z"/><circle r="2.6"/></g>
@@ -324,6 +353,7 @@ export function mountExplorer(root, opts = {}) {
     const g = svg.querySelector('.kz');
     g.innerHTML = B.zones.filter(z => z.level === kpLevel).map(z =>
       `<polygon data-room="${z.id}" class="${current && current.id === z.id ? 'on' : ''}" points="${P(z.poly)}" style="fill:${model.zoneColor(z)}"><title>${esc(z.name)}</title></polygon>`).join('');
+    if (visit) svg.querySelector('.kphotos').innerHTML = visit.plan(kpLevel);
   }
   function drawKeyCuts() {
     const yy = 111.3 - S.cutY, xx = S.cutX;
@@ -386,12 +416,13 @@ export function mountExplorer(root, opts = {}) {
       const k = e.key.toLowerCase();
       if (k === '1') view('axon'); else if (k === '2') view('plan'); else if (k === '3') view('section'); else if (k === '4') view('long');
       else if (k === 'd') setMode('day'); else if (k === 'n') setMode('night');
+      else if (k === 'c') setCity(!cityT.checked);
       else if (k === 'escape') { model.select(null); $('.xp-lightbox').hidden = true; }
     });
   }
 
   keyLevel('G'); legend(); rooms(); syncControls(); setMode('day');
-  return { model, view, setMode, openRoom };
+  return { model, view, setMode, openRoom, openPhoto: id => model.enterPhoto(id), visit, setCity };
 }
 
 function centroidOf(poly) {
