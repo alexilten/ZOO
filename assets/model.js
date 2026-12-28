@@ -97,7 +97,13 @@ export function createModel(host, opts = {}) {
       glass: mat(g, 'basic', { role: 'glass', side: THREE.DoubleSide }),
       glassEdge: mat(g, 'line', { role: 'glassEdge' }),
       upper: mat(g, 'basic', { role: 'upper', side: THREE.DoubleSide }),
-      upperEdge: mat(g, 'line', { role: 'upperEdge' })
+      upperEdge: mat(g, 'line', { role: 'upperEdge' }),
+      trim: mat(g, 'lambert', { role: 'trim' }),
+      casework: mat(g, 'lambert', { role: 'casework' }),
+      lighting: mat(g, 'basic', { role: 'lighting', transparent: false, depthWrite: true }),
+      services: mat(g, 'lambert', { role: 'services' }),
+      site: mat(g, 'lambert', { role: 'site' }),
+      rail: mat(g, 'lambert', { role: 'railing' })
     };
   }
 
@@ -132,6 +138,7 @@ export function createModel(host, opts = {}) {
   // Everything physical comes from solids.js, the same list the exports write
   const lid = [];                                       // the street around the ground floor; the crowd view hides it to show the basement
   const vaultMat = mat('G', 'basic', { role: 'vault', side: THREE.DoubleSide }), bays = [];
+  const detail = {};
   function geometryOf(p) {
     const t = triangles(p), geo = new THREE.BufferGeometry(), rows = k => new Float32Array(t.flatMap(f => f[k].flatMap(([x, y, z]) => k === 'p' ? [x - CX, z, CY - y] : [x, z, -y])));
     geo.setAttribute('position', new THREE.BufferAttribute(rows('p'), 3));
@@ -146,11 +153,29 @@ export function createModel(host, opts = {}) {
       groups[g].add(new THREE.Mesh(geo, vaultMat), new THREE.LineSegments(new THREE.EdgesGeometry(geo, 8), M[g].glassEdge));
     }
     if (p.kind !== 'prism') continue;
+    if (p.layer === 'vault') {                            // the barrel vault: drawn like the old dome, a light see-through shell
+      const geo = geometryOf(p);
+      groups[g].add(new THREE.Mesh(geo, vaultMat), new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), M[g].glassEdge));
+      continue;
+    }
+    if (p.detail) {                                       // the detailed model's pieces, gathered by level and layer
+      const k = g + p.layer; (detail[k] ||= { g, layer: p.layer, p: [], n: [] });
+      for (const f of triangles(p)) for (let i = 0; i < 3; i++) { const [x, y, z] = f.p[i], [a, b, c] = f.n[i]; detail[k].p.push(x - CX, z, CY - y); detail[k].n.push(a, c, -b); }
+      continue;
+    }
     const from = groups[g].children.length, geo = geometryOf(p);
     if (g === 'U') solid(g, geo, M.U.upper, { poche: false, edgeMat: M.U.upperEdge });
     else if (p.layer === 'glass') solid(g, geo, M[g].glass, { poche: false, edgeMat: M[g].glassEdge });
     else solid(g, geo, p.layer === 'street' ? M[g].ctx : p.layer === 'slab' ? M[g].slab : M[g].wall, { poche: p.layer !== 'stair', edges: p.layer !== 'rail' });
     if (p.lid) lid.push(...groups[g].children.slice(from));
+  }
+  // The detailed model (assets/detail.js): one mesh per level and layer, so thousands of small pieces stay quick
+  for (const d of Object.values(detail)) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+    if (d.layer === 'glass') solid(d.g, geo, M[d.g].glass, { poche: false, edgeMat: M[d.g].glassEdge });
+    else solid(d.g, geo, M[d.g][d.layer], { poche: d.layer === 'trim' || d.layer === 'casework', edges: d.layer === 'casework', edgeMat: M[d.g].faint });
   }
   groups.U.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(bays), M.U.upperEdge));
 
@@ -458,6 +483,12 @@ export function createModel(host, opts = {}) {
       else if (r === 'upperEdge') m.color.set(city && city.on ? T.edge : T.upperEdge);     // a firmer outline once it has neighbours
       else if (r === 'orb') m.color.set(T.orb);
       else if (r === 'head') m.color.set(mode === 'day' ? '#d9c2ad' : '#8a7462');
+      else if (r === 'trim') m.color.set(mode === 'day' ? '#fbfaf7' : '#3a3530');
+      else if (r === 'casework') m.color.set(mode === 'day' ? '#2b2b2d' : '#141414');
+      else if (r === 'lighting') m.color.set(mode === 'day' ? '#f2d9a6' : '#ffd79a');
+      else if (r === 'services') m.color.set(mode === 'day' ? '#a9b3b8' : '#4a4f52');
+      else if (r === 'site') m.color.set(mode === 'day' ? '#9fb58c' : '#33402c');
+      else if (r === 'railing') m.color.set(mode === 'day' ? '#3b3d40' : '#8a8f93');
       else if (r === 'vault') { m.color.set(mode === 'day' ? '#f4f1ec' : '#3a332c'); m.opacity = .55; }
       else if (r === 'halo') { m.color.set(T.orb); m.opacity = .2; }
       else if (r === 'pin') { m.color.set(mode === 'day' ? '#2b6e9c' : '#7fd0ff'); m.opacity = 1; }

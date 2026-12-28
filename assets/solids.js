@@ -207,7 +207,7 @@ export function buildSolids(B) {
   // Rotunda vault: a barrel vault from the detailed model; the old dome stands in when that is not loaded
   const detail = B.detail || globalThis.BLDG_DETAIL;
   if (!detail || !detail.parts.some(p => p.layer === 'vault')) parts.push({ kind: 'dome', level: 'G', layer: 'vault', name: 'Rotunda vault', c: [o.cx, o.cy], r: 16.5, h: 7.5, z0: 12 });
-  if (detail) for (const d of detail.parts) parts.push({ kind: 'prism', holes: [], ...d });
+  if (detail) for (const d of detail.parts) parts.push({ kind: 'prism', holes: [], ...d, detail: d.layer !== 'vault' });
 
   // The White House above
   [Lv.L3, Lv.L4, Lv.L5, Lv.R].forEach(v => prism('U', 'slab', `${v.name} plate`, ground, v.ff - 1.2, v.ff, shafts));
