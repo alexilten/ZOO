@@ -79,7 +79,7 @@
         const x = this.ox + i + .5, y = this.oy + j + .5, c = j * w + i;
         const z = zones.findIndex(z => inside(x, y, z.poly)); if (z >= 0) this.zone[c] = zones[z].i;
         if (!inside(x, y, outline) || (areas && !areas.some(a => inside(x, y, a)))) continue;
-        if (walls.some(a => segDist(x, y, a) < .62)) continue;
+        if (walls.some(a => segDist(x, y, a) < .62 + ((a[4] || .8) - .8) / 2)) continue;   // a[4]: thickness, when given
         if (boxes.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3])) continue;
         if (ovals.some(o => ((x - o[0]) / o[2]) ** 2 + ((y - o[1]) / o[3]) ** 2 < 1)) continue;
         this.walk[c] = 1;
