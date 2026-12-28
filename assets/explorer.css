@@ -222,3 +222,31 @@
 .xp .aside { display: block; margin: 4px 0 0 38px; font-size: 11.5px; color: var(--x-mute); }
 .xp .tog { font-size: 13px; }
 .xp-card .use p, .xp-card .tech, .xp-card .verify { font-size: 13px; }
+
+/* export */
+.xp .xp-exp-open { height: 28px; margin-right: -10px; padding: 0 13px; border-radius: 99px; background: var(--x-chip-on); color: var(--x-chip-on-ink); font-size: 12.5px; font-weight: 500; }
+.xp-export { position: absolute; left: 18px; top: 68px; width: 360px; max-height: calc(100% - 84px); overflow: auto; overscroll-behavior: contain; z-index: 5; padding: 18px 20px; border-radius: 20px;
+  background: var(--x-bg); box-shadow: 0 0 0 1px var(--x-rule), 0 18px 50px -24px rgba(20,30,40,.4); animation: xp-in .4s cubic-bezier(.16,1,.3,1); }
+.xp-export h3 { margin: 0; font-size: 22px; font-weight: 300; letter-spacing: -.03em; }
+.xp-export h4 { margin: 16px 0 8px; }
+.xp-export .x { position: absolute; right: 12px; top: 12px; width: 28px; height: 28px; border-radius: 50%; font-size: 18px; color: var(--x-mute); }
+.xp-export .x:hover { background: var(--x-chip); color: var(--x-ink); }
+.xp-export .tog { margin-bottom: 8px; }
+.xp-export .fm { margin: 0 -10px; }
+.xp-export .fm button { display: grid; grid-template-columns: 58px 1fr; align-items: baseline; gap: 8px; width: 100%; padding: 7px 10px; border-radius: 9px; text-align: left; transition: background .2s; }
+.xp-export .fm button:hover, .xp-export .fm button.on { background: var(--x-chip); }
+.xp-export .fm b { font-weight: 500; }
+.xp-export .fm span { font-size: 12px; color: var(--x-body); }
+.xp-export .all { width: 100%; margin-top: 14px; padding: 11px 14px; border-radius: 12px; background: var(--x-chip-on); color: var(--x-chip-on-ink); font-weight: 500; }
+.xp-export.busy button:not(.x) { opacity: .5; cursor: default; }
+.xp-export.busy button.on { opacity: 1; }
+.xp-export .st { margin: 10px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--x-mute); }
+.xp-export .st.bad { color: #d4452a; }
+.xp.pov .xp-export { display: none; }
+@media (max-width: 900px) {
+  .xp-export { left: 12px; right: 12px; width: auto; top: 108px; max-height: calc(100% - 120px); }
+  .xp-brand:has(.xp-exp-open) { display: flex; padding: 0 14px; }
+  .xp-brand:has(.xp-exp-open) > :not(button) { display: none; }
+  .xp .xp-exp-open { margin: 0 -10px; }
+}
+.xp:has(.xp-export:not([hidden])) .xp-card { display: none; }

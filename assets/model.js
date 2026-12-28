@@ -6,6 +6,7 @@
 ------------------------------------------------------------------- */
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
+import { buildSolids, triangles } from './solids.js';
 
 const B = window.BLDG;
 const CX = 108, CY = 56;                       // plan centre, feet
@@ -114,26 +115,6 @@ export function createModel(host, opts = {}) {
     if (edges) groups[g].add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), edgeMat || M[g].edge));
     return mesh;
   }
-  function slab(g, poly, z0, z1, holes, m) {
-    const geo = flat(new THREE.ExtrudeGeometry(shapeOf(poly, holes), { depth: z1 - z0, bevelEnabled: false, curveSegments: 24 }));
-    geo.translate(0, z0, 0);
-    return solid(g, geo, m || M[g].slab);
-  }
-  function wall(g, a, b, z0, z1, t = 1, m, opt) {
-    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
-    if (len < .01) return;
-    const geo = new THREE.BoxGeometry(len + t * .5, z1 - z0, t);
-    geo.rotateY(Math.atan2(dy, dx));
-    const c = W((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (z0 + z1) / 2);
-    geo.translate(c.x, c.y, c.z);
-    return solid(g, geo, m || M[g].wall, opt);
-  }
-  function box(g, x0, y0, x1, y1, z0, z1, m, opt) {
-    const geo = new THREE.BoxGeometry(x1 - x0, z1 - z0, y1 - y0);
-    const c = W((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    geo.translate(c.x, c.y, c.z);
-    return solid(g, geo, m || M[g].wall, opt);
-  }
   const ellipse = (cx, cy, rx, ry, n = 48) => Array.from({ length: n }, (_, i) => {
     const a = i / n * Math.PI * 2; return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
   });
@@ -147,89 +128,37 @@ export function createModel(host, opts = {}) {
   const ovalPts = ellipse(V.oval.cx, V.oval.cy, V.oval.rx, V.oval.ry);
   const holes = [clearingRect, stair2Rect, ovalPts];
 
-  // Basement: floor, perimeter, walls, columns
-  slab('B', B.basement, -16, -15);
-  B.basement.forEach((p, i) => wall('B', p, B.basement[(i + 1) % B.basement.length], -15, -1.5, 2));
-  B.walls.B.forEach(w => wall('B', [w[0], w[1]], [w[2], w[3]], -15, -3.5, .8));
-  B.columns.B.forEach(([x, y]) => box('B', x - 1.33, y - 1.33, x + 1.33, y + 1.33, -15, -1.5));
-  // ground slab (the basement's lid), with the three new openings; context lid beyond the footprint
-  slab('G', B.ground, -1.5, 0, holes);
-  const before = groups.G.children.length;
-  slab('G', B.basement, -1.5, -.2, [B.ground], M.G.ctx);
-  const lid = groups.G.children.slice(before);          // the street around the ground floor; the crowd view hides it to show the basement
+  // Everything physical comes from solids.js, the same list the exports write
+  const lid = [];                                       // the street around the ground floor; the crowd view hides it to show the basement
+  const vaultMat = mat('G', 'basic', { role: 'vault', side: THREE.DoubleSide }), bays = [];
+  function geometryOf(p) {
+    const t = triangles(p), geo = new THREE.BufferGeometry(), rows = k => new Float32Array(t.flatMap(f => f[k].flatMap(([x, y, z]) => k === 'p' ? [x - CX, z, CY - y] : [x, z, -y])));
+    geo.setAttribute('position', new THREE.BufferAttribute(rows('p'), 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(rows('n'), 3));
+    return geo;
+  }
+  for (const p of buildSolids(B)) {
+    const g = p.level;
+    if (p.layer === 'bays') { for (const q of p.pts) bays.push(W(...q)); continue; }
+    if (p.kind === 'dome') {
+      const geo = geometryOf(p);
+      groups[g].add(new THREE.Mesh(geo, vaultMat), new THREE.LineSegments(new THREE.EdgesGeometry(geo, 8), M[g].glassEdge));
+    }
+    if (p.kind !== 'prism') continue;
+    const from = groups[g].children.length, geo = geometryOf(p);
+    if (g === 'U') solid(g, geo, M.U.upper, { poche: false, edgeMat: M.U.upperEdge });
+    else if (p.layer === 'glass') solid(g, geo, M[g].glass, { poche: false, edgeMat: M[g].glassEdge });
+    else solid(g, geo, p.layer === 'street' ? M[g].ctx : p.layer === 'slab' ? M[g].slab : M[g].wall, { poche: p.layer !== 'stair', edges: p.layer !== 'rail' });
+    if (p.lid) lid.push(...groups[g].children.slice(from));
+  }
+  groups.U.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(bays), M.U.upperEdge));
 
-  // Ground: facade, partitions, columns, L2 structure
-  B.facade.forEach(f => {
-    if (f.t === 'solid') wall('G', f.a, f.b, 0, 21, 2);
-    else if (f.t === 'glass') {
-      wall('G', f.a, f.b, 0, 15.5, .25, M.G.glass, { poche: false, edgeMat: M.G.glassEdge });
-      wall('G', f.a, f.b, 15.5, 21, 2);
-    } else wall('G', f.a, f.b, 13, 21, 2);
-  });
-  B.walls.G.forEach(w => wall('G', [w[0], w[1]], [w[2], w[3]], 0, 14, .8));
-  B.columns.G.forEach(([x, y]) => box('G', x - 1.33, y - 1.33, x + 1.33, y + 1.33, 0, 19.5));
-  slab('G', B.ground, 19.5, 21);
-  B.shafts.forEach(s => { box('B', s.x0, s.y0, s.x1, s.y1, -15, 0); box('G', s.x0, s.y0, s.x1, s.y1, 0, 21); });
-
-  // Clearing rail (glass) and void volume
-  const C = V.clearing;
-  [[[C.x0, C.y0], [C.x1, C.y0]], [[C.x1, C.y0], [C.x1, C.y1]], [[C.x1, C.y1], [C.x0, C.y1]], [[C.x0, C.y1], [C.x0, C.y0]]]
-    .forEach(([a, b]) => wall('G', a, b, 0, 3.5, .2, M.G.glass, { poche: false, edgeMat: M.G.glassEdge }));
-  const voidGeo = new THREE.BoxGeometry(C.x1 - C.x0, C.z1 - C.z0, C.y1 - C.y0);
+  // The Clearing's void, drawn as a tinted volume
+  const C = V.clearing, voidGeo = new THREE.BoxGeometry(C.x1 - C.x0, C.z1 - C.z0, C.y1 - C.y0);
   { const c = W((C.x0 + C.x1) / 2, (C.y0 + C.y1) / 2, (C.z0 + C.z1) / 2); voidGeo.translate(c.x, c.y, c.z); }
   const voidMat = mat('G', 'basic', { role: 'void', side: THREE.DoubleSide });
   groups.G.add(new THREE.Mesh(voidGeo, voidMat));
   groups.G.add(new THREE.LineSegments(new THREE.EdgesGeometry(voidGeo), M.G.glassEdge));
-
-  // Oval stair: balustrade ring and a helical flight to the basement
-  const ring = ellipse(V.oval.cx, V.oval.cy, V.oval.rx, V.oval.ry, 40);
-  ring.forEach((p, i) => { if (i > 3 && i < 37) wall('G', p, ring[(i + 1) % ring.length], 0, 3.5, .35, M.G.wall, { edges: false }); });
-  for (let i = 0; i < 22; i++) {
-    const a0 = (-60 - i * 14) * D2R, z = -1.5 - i * (13.5 / 22);
-    const r0 = .45, r1 = .98, cx = V.oval.cx, cy = V.oval.cy;
-    const pts = [[r0, a0], [r1, a0], [r1, a0 - 15 * D2R], [r0, a0 - 15 * D2R]]
-      .map(([r, a]) => [cx + V.oval.rx * r * Math.cos(a), cy + V.oval.ry * r * Math.sin(a)]);
-    const geo = flat(new THREE.ExtrudeGeometry(shapeOf(pts), { depth: .6, bevelEnabled: false }));
-    geo.translate(0, z, 0);
-    solid('B', geo, M.B.wall, { poche: false });
-  }
-  // Stair 2: straight flight east to west
-  for (let i = 0; i < 18; i++) {
-    const x1 = V.stair2.x1 - i * ((V.stair2.x1 - V.stair2.x0) / 18);
-    box('B', x1 - 1.25, V.stair2.y0, x1, V.stair2.y1, -1.5 - (i + 1) * .75, -1.5 - i * .75 - .1, M.B.wall, { poche: false });
-  }
-  // Rotunda vault: a shallow dome over the oval
-  const dome = new THREE.SphereGeometry(1, 48, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-  dome.scale(16.5, 7.5, 16.5);
-  { const c = W(V.oval.cx, V.oval.cy, 12); dome.translate(c.x, c.y, c.z); }
-  groups.G.add(new THREE.Mesh(dome, mat('G', 'basic', { role: 'vault', side: THREE.DoubleSide })));
-  groups.G.add(new THREE.LineSegments(new THREE.EdgesGeometry(dome, 8), M.G.glassEdge));
-
-  // Upper floors: the White House above, a ghost the visitor never enters
-  const upperZs = [Lv.L3.ff, Lv.L4.ff, Lv.L5.ff, Lv.R.ff];
-  upperZs.forEach(z => {
-    const geo = flat(new THREE.ExtrudeGeometry(shapeOf(B.ground), { depth: 1.2, bevelEnabled: false, curveSegments: 24 }));
-    geo.translate(0, z - 1.2, 0);
-    groups.U.add(new THREE.Mesh(geo, M.U.upper));
-    groups.U.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), M.U.upperEdge));
-  });
-  {
-    const skin = flat(new THREE.ExtrudeGeometry(shapeOf(B.ground), { depth: 64, bevelEnabled: false, curveSegments: 24 }));
-    skin.translate(0, 21, 0);
-    groups.U.add(new THREE.Mesh(skin, M.U.upper));
-    const e = new THREE.LineSegments(new THREE.EdgesGeometry(skin, 25), M.U.upperEdge); groups.U.add(e);
-    // window bays on the two street faces
-    const pts = [];
-    const bay = (a, b, n) => { for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
-      const p0 = W(x, y, 21), p1 = W(x, y, 85); pts.push(p0, p1); } };
-    bay([0, 0], [189, 0], 18); bay([216, 27], [216, 111.3], 9);
-    [27, 32, 47, 52, 62, 67, 77, 82].forEach(z => {
-      const a = W(0, 0, z), b = W(189, 0, z), c = W(216, 27, z), d = W(216, 111.3, z);
-      pts.push(a, b, c, d);
-    });
-    groups.U.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), M.U.upperEdge));
-    B.shafts.forEach(s => box('U', s.x0, s.y0, s.x1, s.y1, 21, 85, M.U.upper, { poche: false, edgeMat: M.U.upperEdge }));
-  }
 
   /* zones: coloured floor tiles you can hover and click */
   const zoneMesh = new Map();
@@ -802,6 +731,17 @@ export function createModel(host, opts = {}) {
     setOffset(x) { offsetX = x; resize(); },
     pause(p) { running = !p; if (!p) dirty = true; },
     render() { step(performance.now()); if (pov) povStep(performance.now(), 0); renderer.render(scene, pov ? pcam : cam); placeLabels(); },
+    /** The view on screen as a PNG, long side in pixels. */
+    async still(long = 3840) {
+      const w = host.clientWidth || 1, h = host.clientHeight || 1, k = Math.min(long, renderer.capabilities.maxTextureSize) / Math.max(w, h), ratio = renderer.getPixelRatio();
+      const orbs0 = orbsOn, shift = offsetX; if (orbs0) this.setOrbs(false);
+      offsetX = 0; resize();                              // no side panel in the picture, so center the model
+      try {
+        renderer.setPixelRatio(1); renderer.setSize(Math.round(w * k), Math.round(h * k), false);
+        renderer.render(scene, pov ? pcam : cam);
+        return await new Promise((ok, no) => renderer.domElement.toBlob(b => b ? ok(b) : no(new Error('The image is too large for this browser.')), 'image/png'));
+      } finally { offsetX = shift; renderer.setPixelRatio(ratio); if (orbs0) this.setOrbs(true); resize(); }
+    },
     enterPov, exitPov, get pov() { return pov; },
     look(yaw, pitch) { if (pov) { pov.yaw = yaw; pov.pitch = pitch ?? pov.pitch; dirty = true; } },
     setOrbs(on) { orbsOn = on; orbs.forEach(o => o.core.visible = o.halo.visible = on); dirty = true; },
