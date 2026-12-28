@@ -125,7 +125,7 @@ export function mountExplorer(root, opts = {}) {
 
   /* ---------- controls ---------- */
   const outFmt = {
-    cutZ: v => v >= 85 ? 'Roof' : ft(v), cutY: v => `${ft(v).slice(1)} N`, cutX: v => `${ft(v).slice(1)} E`,
+    cutZ: v => v >= 90 ? 'Roof' : ft(v), cutY: v => `${ft(v).slice(1)} N`, cutX: v => `${ft(v).slice(1)} E`,
     explode: v => Math.round(v * 100) + '%', upper: v => Math.round(v * 100) + '%'
   };
   function syncControls() {

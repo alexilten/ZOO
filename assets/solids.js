@@ -150,10 +150,12 @@ export function buildSolids(B) {
       let a = mate(s, s.a), b = mate(s, s.b);
       if (a && !same(a.b, s.a)) a = L(a.b, a.a);
       if (b && !same(b.a, s.b)) b = L(b.b, b.a);
-      prism(level, 'wall', `Partition ${level}${i + 1}`, strip(s, B.walls[level][i][4] || .8, a, b), z0, z1);
+      const lowHere = level === 'G' && inLow(...mid(s));
+      prism(level, 'wall', `Partition ${level}${i + 1}`, strip(s, B.walls[level][i][4] || .8, a, b), lowHere ? z0 + dz : z0, z1);
     });
   };
-  const columns = (level, z0, z1) => B.columns[level].forEach(([x, y], i) => box(level, 'column', `Column ${level}${i + 1}`, x - 1.33, y - 1.33, x + 1.33, y + 1.33, z0, z1));
+  const columns = (level, z0, z1) => B.columns[level].forEach(([x, y], i) => box(level, 'column', `Column ${level}${i + 1}`, x - 1.33, y - 1.33, x + 1.33, y + 1.33,
+    level === 'G' && [[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([u, v]) => inLow(x + u, y + v)) ? z0 + dz : z0, z1));
 
   // Basement
   prism('B', 'slab', 'Basement slab', basement, -16, -15);
@@ -163,8 +165,32 @@ export function buildSolids(B) {
   columns('B', -15, -1.5);
   shafts.forEach((s, i) => prism('B', 'shaft', `Shaft ${i + 1}, basement`, s, -15, 0));
 
-  // Ground
-  prism('G', 'slab', 'Ground slab', ground, -1.5, 0, [...openings, ...shafts]);
+  // Ground. The lower floor (Grant Hall and its galleries, B.lower) has its own slab, and walls, columns and shafts
+  // there start from it
+  const lo = B.lower, dz = lo ? lo.dz : 0, inLow = (x, y) => !!lo && B.floorAt('G', x, y) < Lv.G.ff;
+  const mid = s => [(start(s)[0] + end(s)[0]) / 2, (start(s)[1] + end(s)[1]) / 2];
+  const centre = l => { const q = points(l); return [0, 1].map(k => (Math.min(...q.map(v => v[k])) + Math.max(...q.map(v => v[k]))) / 2); };
+  const lowShafts = shafts.filter(l => inLow(...centre(l)));
+  prism('G', 'slab', 'Ground slab', lo ? polygon(lo.raised, B.corner) : ground, -1.5, 0, [...openings, ...shafts.filter(l => !lowShafts.includes(l))]);
+  if (lo) {
+    const low = polygon(lo.poly);
+    prism('G', 'slab', 'Lower floor slab', low, dz - 1, dz, lowShafts);
+    // a plinth under the outside walls of the lower floor, up to the street
+    const onOutline = ([x, y]) => B.ground.some((a, i) => { const b = B.ground[(i + 1) % B.ground.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return Math.abs((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / l < 1e-6 && (x - a[0]) * (b[0] - x) + (y - a[1]) * (b[1] - y) >= -1e-9; });
+    const edge = low.filter(s => onOutline(mid(s)));
+    edge.forEach((s, i) => prism('G', 'exterior', `Lower floor plinth ${i + 1}`, strip(s, 2), dz, 0));
+    // flights of four treads, 11" going, five even risers from the upper floor down to the lower
+    const n = 5, rise = -dz / n, going = 11 / 12;
+    lo.steps.forEach((f, j) => {
+      const off = onOutline([(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2]) ? 1 : 0;      // an entry: the treads start inside the wall
+      for (let k = 1; k < n; k++) {
+        const d0 = off + (k - 1) * going, d1 = off + k * going, [dx, dy] = f.down;
+        const q = [[f.a[0] + dx * d0, f.a[1] + dy * d0], [f.b[0] + dx * d0, f.b[1] + dy * d0], [f.b[0] + dx * d1, f.b[1] + dy * d1], [f.a[0] + dx * d1, f.a[1] + dy * d1]];
+        const loop = polyLoop(area(polyLoop(q)) > 0 ? q : q.reverse());
+        prism('G', 'stair', `Lower floor step ${j + 1}, tread ${k}`, loop, dz - 1, -k * rise);
+      }
+    });
+  }
   prism('G', 'street', 'Street and sidewalk', basement, -1.5, -.2, [ground], { lid: true });
   const runs = B.facade.map(f => ({ f, s: segment(f.a, f.b, B.corner) })), N = runs.length;
   let head = null;                                         // neighbouring header pieces round the corner join into one
@@ -183,7 +209,7 @@ export function buildSolids(B) {
   partitions('G', 0, 14);
   columns('G', 0, 19.5);
   prism('G', 'slab', 'Level 2 slab', inset(ground, 1), 19.5, 21, shafts);
-  shafts.forEach((s, i) => prism('G', 'shaft', `Shaft ${i + 1}, ground`, s, 0, 21));
+  shafts.forEach((s, i) => prism('G', 'shaft', `Shaft ${i + 1}, ground`, s, lowShafts.includes(s) ? dz : 0, 21));
 
   // The Clearing: glass rail
   openings[0].forEach((s, i, r) => prism('G', 'glass', `Clearing rail ${i + 1}`, strip(s, .2, r[(i + 3) % 4], r[(i + 1) % 4]), 0, 3.5));
@@ -211,15 +237,16 @@ export function buildSolids(B) {
 
   // The White House above
   [Lv.L3, Lv.L4, Lv.L5, Lv.R].forEach(v => prism('U', 'slab', `${v.name} plate`, ground, v.ff - 1.2, v.ff, shafts));
-  shafts.forEach((s, i) => prism('U', 'shaft', `Shaft ${i + 1}, above`, s, 21, 85));
-  prism('U', 'mass', 'Upper floors massing', ground, 21, 85);
+  shafts.forEach((s, i) => prism('U', 'shaft', `Shaft ${i + 1}, above`, s, 21, Lv.R.ff));
+  prism('U', 'mass', 'Upper floors massing', ground, 21, Lv.R.ff);
   const line = (...pts) => parts.push({ kind: 'curve', level: 'U', layer: 'bays', name: 'Window bay', pts });
-  const bay = (a, b, n) => { for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; line([x, y, 21], [x, y, 85]); } };
+  const bay = (a, b, n) => { for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; line([x, y, 21], [x, y, Lv.R.ff]); } };
   bay([0, 0], [189, 0], 18); bay([216, 27], [216, 111.3], 9);
-  [27, 32, 47, 52, 62, 67, 77, 82].forEach(z => { line([0, 0, z], [189, 0, z]); line([216, 27, z], [216, 111.3, z]); });
+  // sill and head of each floor's windows
+  [Lv.L2, Lv.L3, Lv.L4, Lv.L5].flatMap(v => [v.ff + 6, v.ff + 11]).forEach(z => { line([0, 0, z], [189, 0, z]); line([216, 27, z], [216, 111.3, z]); });
 
   // Rooms and the ground floor column grid
-  B.zones.forEach(z => parts.push({ kind: 'room', level: z.level, layer: 'room', name: `${z.id} ${z.name}`, loop: polygon(z.poly, B.corner), z0: Lv[z.level].ff, zone: z }));
+  B.zones.forEach(z => parts.push({ kind: 'room', level: z.level, layer: 'room', name: `${z.id} ${z.name}`, loop: polygon(z.poly, B.corner), z0: B.floorsOf ? B.floorsOf(z)[0].ff : Lv[z.level].ff, zone: z }));
   const g = B.grid;
   Object.entries(g.x).forEach(([k, x]) => parts.push({ kind: 'curve', level: 'G', layer: 'grid', name: `Grid ${k}`, label: k, pts: [[x, -12, 0], [x, 120, 0]] }));
   Object.entries(g.y).forEach(([k, y]) => parts.push({ kind: 'curve', level: 'G', layer: 'grid', name: `Grid ${k}`, label: k, pts: [[-12, y, 0], [228, y, 0]] }));

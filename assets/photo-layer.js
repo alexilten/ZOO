@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 const D2R = Math.PI / 180, REACH = 48;
 
-export function createPhotoLayer({ site, base, scene, groups, W, Lv, mat, maxTexture }) {
+export function createPhotoLayer({ site, base, scene, groups, W, Lv, floorAt = (g) => Lv[g].ff, mat, maxTexture }) {
   const list = site.photos, byId = new Map(list.map(p => [p.id, p]));
   const levelOf = p => p.rooms[0][0];
 
@@ -21,7 +21,7 @@ export function createPhotoLayer({ site, base, scene, groups, W, Lv, mat, maxTex
     const ring = new THREE.Mesh(ringGeo, mat(g, 'basic', { role: 'pin', ...opt }));
     const dot = new THREE.Mesh(dotGeo, mat(g, 'basic', { role: 'pinDot', ...opt }));
     const pin = { p, g, ring, dot };
-    [ring, dot].forEach(m => { m.position.copy(W(p.at[0], p.at[1], Lv[g].ff + .3)); m.renderOrder = 4; groups[g].add(m); byMesh.set(m, pin); });
+    [ring, dot].forEach(m => { m.position.copy(W(p.at[0], p.at[1], floorAt(g, ...p.at) + .3)); m.renderOrder = 4; groups[g].add(m); byMesh.set(m, pin); });
     pins.push(pin);
   });
 
@@ -74,7 +74,7 @@ export function createPhotoLayer({ site, base, scene, groups, W, Lv, mat, maxTex
       const put = (tex, u) => { ball.material.map = tex; ball.material.needsUpdate = true; shownUrl = u; };
       put(t, small);
       const g = levelOf(p), at = p.at || [80, 122];
-      ball.position.copy(W(at[0], at[1], Lv[g].ff + site.eye));
+      ball.position.copy(W(at[0], at[1], (p.at ? floorAt(g, ...at) : Lv[g].ff) + site.eye));
       ball.rotation.y = -((p.north ?? 270) - 270) * D2R;             // the middle of a panorama faces x = -1, west
       moving = false; want = 1; style();
       if (site.hi > site.width && maxTexture >= site.hi) fetchTex(url(p, site.hi)).then(big => { if (shot === p) { put(big, url(p, site.hi)); want = 1; } }, () => {});
