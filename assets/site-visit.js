@@ -16,7 +16,7 @@
    Files are made by tools/site-photos.py. This site is public: photos that
    show people from the visit are left out.
 ------------------------------------------------------------------- */
-window.SITE = {
+window.VISIT = {
   date: 'December 23, 2026',
   base: 'media/site/',
   width: 2048,

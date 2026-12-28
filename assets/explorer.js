@@ -111,7 +111,7 @@ export function mountExplorer(root, opts = {}) {
 
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
   const model = createModel($('.xp-canvas'), { interactive: true, zoom: !embedded, labels: false, frame: 340, offsetX: -.11, state: { upper: .35 }, orbs: true, safeRight: 370,
-    photos: window.SITE && { site: window.SITE, base: opts.base || '' } });
+    photos: window.VISIT && { site: window.VISIT, base: opts.base || '' } });
   const S = model.state;
   mountExport(root, model, $('.xp-exp-open'));
   if (embedded) {
@@ -233,7 +233,7 @@ export function mountExplorer(root, opts = {}) {
     current = z; rooms(); keyZones();
   });
   model.on('povmove', p => drawYou(model.photo && !model.photo.at ? null : p));
-  const visit = window.SITE ? mountVisit({ root, model, base: opts.base || '', openRoom: id => openRoom(id, true) }) : null;
+  const visit = window.VISIT ? mountVisit({ root, model, base: opts.base || '', openRoom: id => openRoom(id, true) }) : null;
 
   /* rooms list */
   function rooms() {

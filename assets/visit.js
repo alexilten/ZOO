@@ -6,7 +6,7 @@
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function mountVisit({ root, model, base, openRoom }) {
-  const V = window.SITE, zones = window.BLDG.zones, $ = s => root.querySelector(s);
+  const V = window.VISIT, zones = window.BLDG.zones, $ = s => root.querySelector(s);
   const nameOf = id => (zones.find(z => z.id === id) || {}).name || id;
   const inRoom = id => V.photos.filter(p => p.rooms.includes(id));
   const conceptsFor = id => V.concepts.filter(c => c.rooms.includes(id));
