@@ -150,7 +150,7 @@ export function buildSolids(B) {
       let a = mate(s, s.a), b = mate(s, s.b);
       if (a && !same(a.b, s.a)) a = L(a.b, a.a);
       if (b && !same(b.a, s.b)) b = L(b.b, b.a);
-      prism(level, 'wall', `Partition ${level}${i + 1}`, strip(s, .8, a, b), z0, z1);
+      prism(level, 'wall', `Partition ${level}${i + 1}`, strip(s, B.walls[level][i][4] || .8, a, b), z0, z1);
     });
   };
   const columns = (level, z0, z1) => B.columns[level].forEach(([x, y], i) => box(level, 'column', `Column ${level}${i + 1}`, x - 1.33, y - 1.33, x + 1.33, y + 1.33, z0, z1));
