@@ -3,13 +3,17 @@
 
    Traced from the schematic design set (SD-101 ground, SD-102 basement,
    SD-201 section A-A, SD-601 room schedule). Units are feet.
-     x  west to east, 0 = west wall of the ground floor (216' to Grant)
-     y  south to north, 0 = Sutter Street wall line (111'-4" to the north wall)
+     x  along Sutter Street toward Grant, 0 = the wall farthest from Grant (Grant face at 216')
+     y  away from Sutter Street, 0 = Sutter Street wall line (111'-4" to the back wall)
      z  height, 0 = ground finish floor
    Everything here is ± and FIELD VERIFY, like the drawings it came from.
    Edit this file to move a wall, rename a room or change a program.
 ------------------------------------------------------------------- */
 window.BLDG = (() => {
+  // The building is on the south-east corner of Sutter and Grant, so y points about true south and x about true west.
+  // The SD set draws y as "plan north", and names like West Hall come from it. Bearings are degrees clockwise from
+  // true north, from the city street map and the USGS scan.
+  const geo = { lat: 37.789, lon: -122.405, bearingY: 170.8, bearingX: 260.8 };
   const levels = {
     B:  { name: 'Basement', ff: -15, ceil: -3.5, clear: '11′-6″' },
     G:  { name: 'Ground',   ff: 0,   ceil: 14,   clear: '14′-0″', structure: 19.5 },
@@ -222,5 +226,5 @@ window.BLDG = (() => {
 
   const totals = { groundNet: 20376, basementNet: 40148, groundGross: 21259, basementGross: 41386, occupants: 1343 };
 
-  return { levels, corner, ground, facade, basement, grid, walls, columns, voids, shafts, entries, cats, zones, totals };
+  return { geo, levels, corner, ground, facade, basement, grid, walls, columns, voids, shafts, entries, cats, zones, totals };
 })();

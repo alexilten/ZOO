@@ -37,7 +37,7 @@ export function createModel(host, opts = {}) {
   let mode = opts.mode || 'day', colorBy = 'program', T = THEMES[mode];
   let offsetX = opts.offsetX || 0, labelsOn = !!opts.labels, levelOnly = 'all';
   let hovered = null, selected = null, dirty = true, tw = null;
-  const listeners = { pick: [], hover: [], change: [], pov: [], povmove: [], photo: [] };
+  const listeners = { pick: [], hover: [], change: [], pov: [], povmove: [], turn: [], photo: [] };
   const emit = (k, v) => listeners[k].forEach(f => f(v));
 
   /* renderer, camera, controls ------------------------------------ */
@@ -59,7 +59,17 @@ export function createModel(host, opts = {}) {
 
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight('#ffffff', 1);
-  sun.position.set(160, 260, 220);
+  /* The real sun for an equinox day at this corner, by local clock hour. After dark, a soft light from the same side. */
+  const BX = B.geo.bearingX * D2R, BY = B.geo.bearingY * D2R;
+  let hour = 13, city = null;
+  function placeSun() {
+    const h = mode === 'night' ? 13 : Math.max(8.5, Math.min(18.5, hour));
+    const solar = h + 7 + B.geo.lon / 15 - .125, H = (solar - 12) * 15 * D2R, lat = B.geo.lat * D2R;    // daylight time; the sun runs 7.5 minutes slow in March
+    const e = -Math.sin(H), n = -Math.sin(lat) * Math.cos(H), up = Math.cos(lat) * Math.cos(H);           // east, north, up
+    sun.position.set(e * Math.sin(BX) + n * Math.cos(BX), up, -(e * Math.sin(BY) + n * Math.cos(BY))).multiplyScalar(2800);
+    if (city) city.sunMoved();
+    dirty = true;
+  }
   scene.add(hemi, sun);
 
   /* clipping: one z plane per level group (they explode apart), shared x/y planes */
@@ -378,7 +388,7 @@ export function createModel(host, opts = {}) {
     const xC = S.cutX - CX, yC = -(S.cutY - CY);
     pX.normal.set(S.xFlip ? 1 : -1, 0, 0); pX.constant = S.xOn > .5 ? (S.xFlip ? -xC : xC) : 9999;
     pY.normal.set(0, 0, S.yFlip ? 1 : -1); pY.constant = S.yOn > .5 ? (S.yFlip ? -yC : yC) : 9999;
-    // keep the west part for B-B (looking west) and the north part for A-A (looking north); flip swaps
+    // unflipped, A-A looks away from Sutter (true south) and B-B looks away from Grant (true east)
     indX.visible = S.xOn > .5; indX.position.set(xC, 20 + (off.U + off.B) / 2, 0);
     indY.visible = S.yOn > .5; indY.position.set(0, 20 + (off.U + off.B) / 2, yC);
     // seen square-on, a section plane is just a veil: hide it
@@ -399,13 +409,13 @@ export function createModel(host, opts = {}) {
   }
 
   /* the surrounding city: an optional layer, fetched the first time it is asked for */
-  let city = null, cityLoad = null, cityWant = false;
+  let cityLoad = null, cityWant = false;
   function setCity(on) {
     cityWant = on;
     controls.minZoom = on ? .16 : .45;
     if (city) { city.show(on); paint(); return Promise.resolve(); }
     if (!on) return Promise.resolve();
-    return cityLoad ||= import('./context.js?v=1').then(({ createCity }) => {
+    return cityLoad ||= import('./context.js?v=2').then(({ createCity }) => {
       const xs = B.basement.map(p => p[0]), ys = B.basement.map(p => p[1]);
       const hole = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
       city = createCity({ CX, CY, W, planes: [pX, pY], hole, corner: [B.basement[1], [hole[2], hole[1]], B.basement[2]], outline: B.ground, renderer, sun });
@@ -467,7 +477,7 @@ export function createModel(host, opts = {}) {
     T = THEMES[mode];
     scene.background = new THREE.Color(T.bg);
     hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2];
-    sun.intensity = T.sun;
+    sun.intensity = T.sun; placeSun();
     mats.forEach(m => {
       const r = m.userData.role;
       if (r === 'wall') m.color.set(T.wall);
@@ -797,7 +807,7 @@ export function createModel(host, opts = {}) {
       const t = Math.min(1, (now - tw.t0) / tw.ms), e = ease(t);
       tw.keys.forEach(k => S[k] = tw.from[k] + (tw.target[k] - tw.from[k]) * e);
       apply();
-      if (t >= 1) { tw = null; emit('change', S); }
+      if (t >= 1) { tw = null; emit('change', S); } else emit('turn');
     }
   }
 
@@ -832,6 +842,12 @@ export function createModel(host, opts = {}) {
     set(p) { Object.assign(S, p); apply(); emit('change', S); },
     to, select, hover: id => hover(id ? zoneMesh.get(id) : null),
     setMode(m) { mode = m; paint(); },
+    setHour(h) { hour = h; placeSun(); },
+    /** Where true north points on screen, degrees clockwise from up. */
+    get north() {
+      const nx = Math.cos(BX), ny = Math.cos(BY), t = (pov ? pov.yaw : -S.azim) * D2R;     // north in model axes; the way the view looks
+      return Math.atan2(nx * Math.cos(t) - ny * Math.sin(t), nx * Math.sin(t) + ny * Math.cos(t)) / D2R;
+    },
     get mode() { return mode; },
     setColorBy(c) { colorBy = c; paint(); },
     setLabels(on) { labelsOn = on; dirty = true; },

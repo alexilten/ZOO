@@ -154,6 +154,10 @@
 /* zoom */
 .xp-zoom { position: absolute; right: 362px; bottom: 16px; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; z-index: 3; }
 .xp-zoom button { width: 36px; height: 34px; font-size: 16px; color: var(--x-body); }
+.xp-north { position: absolute; right: 354px; bottom: 134px; width: 52px; height: 74px; z-index: 3; pointer-events: none; }
+.xp-north svg { position: absolute; left: 6px; top: 17px; width: 40px; height: 40px; }
+.xp-north path, .xp-key .kn path { fill: var(--x-ink); }
+.xp-north span { position: absolute; left: 50%; top: 50%; font-size: 11px; font-weight: 600; color: var(--x-ink); }
 .xp-zoom button:hover { background: var(--x-chip); color: var(--x-ink); }
 .xp-foot { position: absolute; left: 50%; transform: translateX(-50%); bottom: 20px; font-size: 11px; color: var(--x-mute); pointer-events: none; z-index: 2; white-space: nowrap; }
 .xp-card:not([hidden]) ~ .xp-foot { opacity: 0; }
@@ -193,6 +197,7 @@
   .xp-panel { top: auto; height: 42%; left: 12px; right: 12px; width: auto; bottom: 12px; }
   .xp-card { bottom: calc(42% + 24px); left: 12px; width: auto; right: 12px; max-height: 34%; }
   .xp-zoom, .xp-foot, .xp-brand, .xp-clock { display: none; }
+  .xp-north { right: 14px; bottom: calc(42% + 14px); }
   .xp-top { left: 12px; right: 64px; top: 12px; flex-wrap: wrap; }
   .xp-views { margin-left: 0; }
 }

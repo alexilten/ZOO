@@ -4,7 +4,7 @@
    same three.js model as the Explorer. The simulation runs in two workers
    (crowd-host.js): the crowd on screen, and the whole day run ahead.
 ------------------------------------------------------------------- */
-import { createModel } from './model.js?v=8';
+import { createModel } from './model.js?v=9';
 
 const B = window.BLDG, C = window.CROWD;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

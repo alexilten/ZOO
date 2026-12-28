@@ -249,8 +249,7 @@ export function createCity({ CX, CY, W, planes, hole, corner, outline, renderer,
 
   /* one shadow map, redrawn only when the city or the cut changes; nothing outside this layer takes a shadow */
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-  sun.position.multiplyScalar(8);
-  Object.assign(sun.shadow.camera, { left: -1900, right: 1900, top: 1500, bottom: -1500, near: 200, far: 6500 }); sun.shadow.camera.updateProjectionMatrix();
+  Object.assign(sun.shadow.camera, { left: -2000, right: 2000, top: 1950, bottom: -1950, near: 200, far: 6000 }); sun.shadow.camera.updateProjectionMatrix();
   const sm = Math.min(small ? 2048 : 4096, renderer.capabilities.maxTextureSize); sun.shadow.mapSize.set(sm, sm); sun.shadow.bias = -.0006; sun.shadow.normalBias = 1.2; sun.shadow.radius = 2;
   let lastCut = null;
 
@@ -260,6 +259,7 @@ export function createCity({ CX, CY, W, planes, hole, corner, outline, renderer,
     group, groundAt, labels: D.labels,
     show(v) { target = v ? 1 : 0; },
     get on() { return target > 0; },
+    sunMoved() { renderer.shadowMap.needsUpdate = true; },
     standing: i => i == null || goal[i] > 0,
     theme(mode, bg) {
       const t = THEME[mode];
