@@ -21,6 +21,7 @@
    services and site parts, and the Rotunda's barrel vault, in the same form.
 ------------------------------------------------------------------- */
 import { ShapeUtils, Vector2 } from '../vendor/three.module.min.js';
+import { buildFacade } from './facade.js';
 
 /* color: used by every format. aia: layer name in the CAD drawings. ifc: class in the BIM file. */
 export const LAYERS = {
@@ -192,9 +193,13 @@ export function buildSolids(B) {
     });
   }
   prism('G', 'street', 'Street and sidewalk', basement, -1.5, -.2, [ground], { lid: true });
+  // The street fronts on Sutter and Grant come from facade.js; the walls on the lot lines stay plain
+  const K = B.corner, front = buildFacade(B), onFront = p => Math.abs(p[1] - (K.cy - K.r)) < 1e-6 || Math.abs(p[0] - (K.cx + K.r)) < 1e-6 ||
+    Math.abs(Math.hypot(p[0] - K.cx, p[1] - K.cy) - K.r) < 1e-6 && p[0] >= K.cx;
   const runs = B.facade.map(f => ({ f, s: segment(f.a, f.b, B.corner) })), N = runs.length;
   let head = null;                                         // neighbouring header pieces round the corner join into one
   runs.forEach(({ f, s }, i) => {
+    if (onFront(f.a) && onFront(f.b)) return;
     const prev = runs[(i + N - 1) % N].s, next = runs[(i + 1) % N].s, wall = (name, a, b) => prism('G', 'exterior', name, strip(s, 2, prev, next), a, b);
     if (f.t === 'solid') wall(`Exterior wall ${i + 1}`, 0, 21);
     else if (f.t === 'open') wall(`Header over ${f.entry}`, 13, 21);
@@ -281,14 +286,14 @@ export function buildSolids(B) {
   }
 
   // The White House above
-  [Lv.L3, Lv.L4, Lv.L5, Lv.R].forEach(v => prism('U', 'slab', `${v.name} plate`, ground, v.ff - 1.2, v.ff, shafts));
+  // floor plates and massing stop behind the street walls
+  const behind = polygon(B.ground.map(([x, y]) => Math.abs(Math.hypot(x - K.cx, y - K.cy) - K.r) < 1e-6 && x >= K.cx
+    ? [K.cx + (x - K.cx) * (K.r - 1.6) / K.r, K.cy + (y - K.cy) * (K.r - 1.6) / K.r]
+    : [Math.abs(x - (K.cx + K.r)) < 1e-6 ? x - 1.6 : x, Math.abs(y - (K.cy - K.r)) < 1e-6 ? y + 1.6 : y]), { ...K, r: K.r - 1.6 });
+  [Lv.L3, Lv.L4, Lv.L5, Lv.R].forEach(v => prism('U', 'slab', `${v.name} plate`, behind, v.ff - 1.2, v.ff, shafts));
   shafts.forEach((s, i) => prism('U', 'shaft', `Shaft ${i + 1}, above`, s, 21, Lv.R.ff));
-  prism('U', 'mass', 'Upper floors massing', ground, 21, Lv.R.ff);
-  const line = (...pts) => parts.push({ kind: 'curve', level: 'U', layer: 'bays', name: 'Window bay', pts });
-  const bay = (a, b, n) => { for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; line([x, y, 21], [x, y, Lv.R.ff]); } };
-  bay([0, 0], [189, 0], 18); bay([216, 27], [216, 111.3], 9);
-  // sill and head of each floor's windows
-  [Lv.L2, Lv.L3, Lv.L4, Lv.L5].flatMap(v => [v.ff + 6, v.ff + 11]).forEach(z => { line([0, 0, z], [189, 0, z]); line([216, 27, z], [216, 111.3, z]); });
+  prism('U', 'mass', 'Upper floors massing', behind, 21, Lv.R.ff);
+  parts.push(...front.parts);
 
   // Rooms and the ground floor column grid
   B.zones.forEach(z => parts.push({ kind: 'room', level: z.level, layer: 'room', name: `${z.id} ${z.name}`, loop: polygon(z.poly, B.corner), z0: B.floorsOf ? B.floorsOf(z)[0].ff : Lv[z.level].ff, zone: z,
