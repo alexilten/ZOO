@@ -129,12 +129,15 @@ export function buildFacade(B) {
   const bays = ps => ps.slice(0, -1).map((p, i) => [p, ps[i + 1]]);
   const canopyBay = [main[5], main[6]];
   // Heights: the ground storey and its cornice as photographed; above, the earlier facade fitted between the levels
-  const Lv = B.levels, zf = (() => {
-    const k = [[21, 21], [42, Lv.L3.ff], [57, Lv.L4.ff], [72, Lv.L5.ff], [85, Lv.R.ff - 1.5], [88.2, Lv.R.ff + 1.5]];
+  // Heights above the ground cornice: the earlier composition (drawn to an 85' roof) mapped onto the cornice lines in the
+  // USGS laser scan: Level 2 cornice top 40'-8", main cornice top 79'-8", top cornice from about 96'-5" to the parapet at 101'-1"
+  const zf = (() => {
+    const k = [[21, 21], [42, 40.7], [75, 79.7], [84.2, 96.4], [88.2, 101.1]];
     return z => { for (let i = 1; i < k.length; i++) if (z <= k[i][0] || i === k.length - 1) { const [a, p] = k[i - 1], [b, q] = k[i]; return p + (z - a) * (q - p) / (b - a); } };
   })();
-  const TOP = zf(88.2), ATTIC = zf(84.2);
-  const W2 = [23.5, 38.6], W3 = [zf(45), zf(54)], W4 = [zf(60), zf(68)], W5 = [zf(79.2), zf(83.4)];
+  const E2 = zf(42), ek = 3.8 / 7, e2 = o => E2 - o * ek;          // the Level 2 entablature, 3'-10" deep (scan: a 2'-6" ledge at 40'-8")
+  const Lv = B.levels, TOP = zf(88.2), ATTIC = zf(84.2);
+  const W2 = [23.5, 36.0], W3 = [zf(45), zf(54)], W4 = [zf(60), zf(68)], W5 = [zf(79.2), zf(83.4)];
 
   /* ---------- ground storey ---------- */
   // piers: granite base, a shaft with a sunk panel, a capital block under the cornice, a patera in the frieze
@@ -203,7 +206,7 @@ export function buildFacade(B) {
       sut('trim', 'Arch pier capital', rect(p - .1, 18.6, q + .1, 19.2), DEEP, .75);
     });
     // above the impost: the front wall round the arch, with three windows on each floor
-    const ops = [W3, W4, W5].flatMap(([v0, v1]) => [.25, .5, .75].map(k => { const x = A.x0 + (A.x1 - A.x0) * k; return [x - 2.4, v0, x + 2.4, v1]; }));
+    const ops = [W3, W4, [W5[0] + 1.2, W5[1]]].flatMap(([v0, v1]) => [.25, .5, .75].map(k => { const x = A.x0 + (A.x1 - A.x0) * k; return [x - 2.4, v0, x + 2.4, v1]; }));
     const face = [L([A.x0, 21], [A.a, 21]), L([A.a, 21], [A.a, A.spring]), arc(c, A.r, PI, 0), L([A.b, A.spring], [A.b, 21]), L([A.b, 21], [A.x1, 21]), L([A.x1, 21], [A.x1, ATTIC]), L([A.x1, ATTIC], [A.x0, ATTIC]), L([A.x0, ATTIC], [A.x0, 21])];
     sut('exterior', 'Arch front wall', face, WALL, 0, ops.map(o => hole(...o)), 'U');
     windows(A.x0, A.x1, ops, 'U');
@@ -297,8 +300,8 @@ export function buildFacade(B) {
   windows(ARCH.x1, SEND, mainOps, 'U');
   // upper piers: panelled through Level 2, a giant fluted order through Levels 3 and 4, plain piers in the attic
   [...west, ...main].forEach(s => {
-    block('exterior', 'Pier, level 2', s, -PW / 2, PW / 2, 21, zf(42) - 7, 0, .45);
-    block('trim', 'Pier panel', s, -PW / 2, PW / 2, 21.6, zf(42) - 7.6, .45, .6, [hole(-PW / 2 + .45, 22.6, PW / 2 - .45, zf(42) - 8.6)]);
+    block('exterior', 'Pier, level 2', s, -PW / 2, PW / 2, 21, e2(7), 0, .45);
+    block('trim', 'Pier panel', s, -PW / 2, PW / 2, 23.0, e2(7) - .6, .45, .6, [hole(-PW / 2 + .45, 24.0, PW / 2 - .45, e2(7) - 1.6)]);
   });
   main.forEach(s => {
     block('trim', 'Pilaster base', s, -1.6, 1.6, zf(42), zf(43.6), 0, .85);
@@ -319,11 +322,17 @@ export function buildFacade(B) {
     }
   });
   // the Level 2 entablature, the whole length; the main cornice over the order, with modillions; the attic balustrade; the top cornice
-  tiers('Level 2 entablature', 0, SEND, [[zf(42) - 7, zf(42) - 6, .75], [zf(42) - 6, zf(42) - 4.4, .5], [zf(42) - 4.4, zf(42) - 2, .3], [zf(42) - 2, zf(42) - 1.4, .9], [zf(42) - 1.4, zf(42) - .8, 1.5], [zf(42) - .8, zf(42), 2.1]], 0);
-  teeth('trim', 'Dentil', 0, SEND, .55, .32, zf(42) - 2, zf(42) - 1.45, .9, 1.25, .05, true);
-  const M0 = ARCH.x1;
-  tiers('Main cornice', M0, SEND, [[zf(69.4), zf(70.6), .6], [zf(70.6), zf(72.6), .35], [zf(72.6), zf(73.3), 1.0], [zf(73.3), zf(74.1), 1.8], [zf(74.1), zf(75), 3.0]], 0);
-  teeth('trim', 'Modillion', M0, SEND, 2.2, .6, zf(72.9), zf(74.1), .8, 2.6, .05, true);
+  tiers('Level 2 entablature', 0, SEND, [[e2(7), e2(6), .75], [e2(6), e2(4.4), .5], [e2(4.4), e2(2), .3], [e2(2), e2(1.4), .9], [e2(1.4), e2(.8), 1.5], [e2(.8), E2, 2.5]], 0);
+  teeth('trim', 'Dentil', 0, SEND, .55, .32, e2(2), e2(1.4), .9, 1.25, .05, true);
+  // the main cornice over West Hall and the Pissis building (scan: both carry a ledge at 79'-8" projecting about 3'-6"),
+  // a sill course under the attic windows (scan: 85'-9"), and the arch building's own higher cornice (scan: 85'-4" to 87'-7")
+  for (const [a, b] of [[0, ARCH.x0], [ARCH.x1, SEND]]) {
+    tiers('Main cornice', a, b, [[zf(69.4), zf(70.6), .6], [zf(70.6), zf(72.6), .35], [zf(72.6), zf(73.3), 1.0], [zf(73.3), zf(74.1), 1.8], [zf(74.1), zf(75), 3.5]], 0);
+    teeth('trim', 'Modillion', a, b, 2.2, .6, zf(72.9), zf(74.1), .8, 3.0, .05, true);
+    tiers('Attic sill course', a, b, [[85.2, 85.8, 1.0]], 0);
+  }
+  tiers('Arch building cornice', ARCH.x0, ARCH.x1, [[84.2, 85.3, .8], [85.3, 86.2, 2.2], [86.2, 87.6, 3.2]], 0);
+  teeth('trim', 'Modillion', ARCH.x0, ARCH.x1, 2.0, .55, 84.4, 85.3, .8, 2.2, .05, true);
   bays(main).forEach(([p, q]) => {
     const a = p + 1.6, b = q - 1.6, r0 = zf(75), r1 = r0 + .6, t1 = r0 + 3.4, t0 = t1 - .6;
     band('trim', 'Balustrade rail', a, b, .2, 1.4, r0, r1); band('trim', 'Balustrade rail', a, b, .2, 1.4, t0, t1);
@@ -335,5 +344,10 @@ export function buildFacade(B) {
   tiers('Top cornice', 0, SEND, [[ATTIC, zf(85), .8], [zf(85), zf(85.8), 1.5], [zf(85.8), zf(86.4), .6], [zf(86.4), TOP, .3]], WALL);
   teeth('trim', 'Cornice block', 0, SEND, 1.6, .5, ATTIC + .1, zf(85), .8, 1.3, .05, true);
 
+  // Rooftop penthouses, as the scan finds them (outlines to about 2', heights to the median of their roofs); field verify
+  [[[19.5, 53.5, 49.5, 65.5], 104.0], [[75.5, 51.5, 107.5, 65.5], 106.5], [[75.5, 77.5, 107.5, 89.5], 106.0]].forEach(([[x0, y0, x1, y1], top]) => {
+    push('exterior', 'Rooftop penthouse', rect(x0, y0, x1, y1), Lv.R.ff, top, { level: 'U' });
+    push('trim', 'Penthouse coping', rect(x0 - .3, y0 - .3, x1 + .3, y1 + .3), top, top + .5, { level: 'U' });
+  });
   return { parts, path: { S0, S1, SEND, ys, xg }, top: TOP };
 }

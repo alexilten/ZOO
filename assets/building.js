@@ -18,12 +18,13 @@ window.BLDG = (() => {
     B:  { name: 'Basement', ff: -15, ceil: -3.5, clear: '11′-6″' },
     G:  { name: 'Ground',   ff: 0,   ceil: 14,   clear: '14′-0″', structure: 19.5 },
     L2: { name: 'Level 2',  ff: 21 },
-    // Upper floors: the roof is about 98' above the Grant/Sutter pavement in the USGS laser scan, not the 85' assumed
-    // before. Levels 3 to 5 keep their old spacing, stretched to fit. Field verify.
-    L3: { name: 'Level 3',  ff: 46.25 },
-    L4: { name: 'Level 4',  ff: 64.25 },
-    L5: { name: 'Level 5',  ff: 82.5 },
-    R:  { name: 'Roof',     ff: 98, verify: 'Scanned, about 98 ft above the corner pavement' }
+    // Upper floors, from the USGS laser scan (December 2026): the Level 2 cornice tops out at 40'-8", the main cornice at
+    // 79'-8", the roof deck at about 97' and the parapet at 101' above the Grant/Sutter pavement. Floors are set just
+    // under the cornice lines, Level 4 halfway. Field verify.
+    L3: { name: 'Level 3',  ff: 40.5 },
+    L4: { name: 'Level 4',  ff: 60 },
+    L5: { name: 'Level 5',  ff: 79.5 },
+    R:  { name: 'Roof',     ff: 97, verify: 'Scanned: roof deck about 97 ft, parapet 101 ft above the corner pavement' }
   };
 
   // Ground floor outline, counter-clockwise from the Sutter/west corner
