@@ -185,7 +185,7 @@ export function createModel(host, opts = {}) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
     if (d.layer === 'glass') solid(d.g, geo, M[d.g].glass, { poche: false, edgeMat: M[d.g].glassEdge });
-    else solid(d.g, geo, M[d.g][d.layer], { poche: d.layer === 'trim' || d.layer === 'casework', edges: d.layer === 'casework', edgeMat: M[d.g].faint });
+    else solid(d.g, geo, M[d.g][d.layer] || M[d.g].wall, { poche: d.g !== 'U' && ['trim', 'casework', 'exterior'].includes(d.layer), edges: d.layer === 'casework' || d.layer === 'exterior', edgeMat: M[d.g].faint });
   }
   groups.U.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(bays), M.U.upperEdge));
 
@@ -383,6 +383,11 @@ export function createModel(host, opts = {}) {
     const ua = Math.max(0, Math.min(1, S.upper));
     groups.U.visible = ua > .01 && levelOnly === 'all';
     M.U.upper.opacity = ua * (mode === 'day' ? .55 : .7);
+    for (const m of [M.U.wall, M.U.trim, M.U.casework, M.U.lighting, M.U.site, M.U.faint]) {     // the street fronts above fade with the floors above
+      const see = ua < .98 || m === M.U.faint;
+      if (m.transparent !== see) { m.transparent = see; m.needsUpdate = true; }
+      m.opacity = m === M.U.faint ? ua * .8 : see ? ua : 1; m.depthWrite = !see || m === M.U.faint;
+    }
     M.U.upperEdge.opacity = ua * .55 + (city && city.on ? .25 : 0);
     groups.G.visible = levelOnly !== 'B';
     groups.B.visible = levelOnly !== 'G' || true;
